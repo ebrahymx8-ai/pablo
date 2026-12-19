@@ -205,6 +205,46 @@ const DOCTOR_SAVED_LINES = [
   "الطبيبة أسطورية والله! بس العصابة لسه بيننا.",
 ];
 
+export async function requestBotGeminiReply(params: {
+  botName: string;
+  botRole: string;
+  alivePlayers: string[];
+  recentMessages: Array<{ senderName: string; text: string }>;
+  investigatedResult?: {
+    targetName: string;
+    result: "gang" | "innocent";
+  } | null;
+  fallbackParams: {
+    bot: Player;
+    livingPlayers: Player[];
+    room: Room;
+    usedMessages: Set<string>;
+  };
+}): Promise<string> {
+  try {
+    const res = await fetch("/api/bot-chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        botName: params.botName,
+        botRole: params.botRole,
+        alivePlayers: params.alivePlayers,
+        recentMessages: params.recentMessages.slice(-8),
+        investigatedResult: params.investigatedResult ?? null,
+      }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { reply?: string };
+      if (typeof data.reply === "string" && data.reply.trim().length > 0) {
+        return data.reply.trim();
+      }
+    }
+  } catch {
+    // Fall back to local Arabic reply if network/API fails
+  }
+  return generateBotDayChatMessage(params.fallbackParams);
+}
+
 /**
  * Generates a short, natural Arabic discussion chat message for a living, non-silenced bot.
  */
