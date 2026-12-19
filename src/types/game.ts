@@ -41,7 +41,6 @@ export interface Player {
   id: string;
   name: string;
   isHost: boolean;
-  isBot?: boolean;
   isAlive: boolean;
   joinedAt: number;
   avatarColor: string;

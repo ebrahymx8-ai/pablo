@@ -206,11 +206,6 @@ export function VotingPhaseView({
                       {candidate.name}
                       {isSelf ? " (أنت)" : ""}
                     </span>
-                    {candidate.isBot && (
-                      <span className="shrink-0 rounded-md border border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] px-1.5 py-0.5 text-[9px] font-black text-[var(--theme-accent-ink)]">
-                        بوت
-                      </span>
-                    )}
                   </div>
                 </div>
 

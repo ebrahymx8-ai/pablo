@@ -10,7 +10,6 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { getDb } from "@/lib/firebase";
-import { pickNextAvailableBotNames } from "@/lib/botEngine";
 import {
   buildRoleDeck,
   computeGangTeammates,
@@ -18,7 +17,6 @@ import {
   evaluateWinCondition,
   generateRoomCode,
   MAX_PLAYERS,
-  MIN_PLAYERS,
   normalizeRoomCode,
   validateStartGame,
 } from "@/lib/gameLogic";
@@ -240,10 +238,7 @@ export async function leaveRoom(
   }
 
   if (room.hostId === playerId && remaining.length > 0) {
-    const nextHost =
-      remaining.find((p) => !p.isBot && p.isConnected) ??
-      remaining.find((p) => !p.isBot) ??
-      remaining[0];
+    const nextHost = remaining.find((p) => p.isConnected) ?? remaining[0];
     const batch = writeBatch(db);
     batch.update(roomRef, { hostId: nextHost.id });
     batch.update(doc(db, "rooms", roomCode, "players", nextHost.id), {
@@ -1271,150 +1266,6 @@ export async function resetRoomToLobby(
       type: "alert_gold" as ChatMessageType,
       createdAt: now,
     });
-  });
-}
-
-export async function fillRoomWithBots(
-  roomCode: string,
-  hostId: string,
-  targetCount = MIN_PLAYERS
-): Promise<number> {
-  const db = getDb();
-  const roomSnap = await getDoc(doc(db, "rooms", roomCode));
-  if (!roomSnap.exists()) {
-    throw new Error("الغرفة غير موجودة.");
-  }
-  const room = roomSnap.data() as Room;
-  if (room.hostId !== hostId) {
-    throw new Error("فقط مضيف الغرفة يمكنه إضافة البوتات.");
-  }
-  if (room.phase !== "lobby") {
-    throw new Error("لا يمكن إضافة بوتات بعد بدء المباراة.");
-  }
-
-  const playersSnap = await getDocs(collection(db, "rooms", roomCode, "players"));
-  const existingPlayers = playersSnap.docs.map((d) => d.data() as Player);
-
-  const needed = Math.max(0, targetCount - existingPlayers.length);
-  if (needed === 0) return 0;
-
-  const botNames = pickNextAvailableBotNames(existingPlayers, needed);
-  if (botNames.length === 0) {
-    throw new Error("جميع أسماء البوتات المعتمدة مستخدمة حالياً في الغرفة.");
-  }
-
-  const now = Date.now();
-  const batch = writeBatch(db);
-
-  botNames.forEach((name, idx) => {
-    const botId = `bot_${now}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
-    const botPlayer: Player = {
-      id: botId,
-      name,
-      isHost: false,
-      isBot: true,
-      isAlive: true,
-      joinedAt: now + idx + 1,
-      avatarColor: pickAvatarColor(botId + name),
-      isConnected: true,
-      lastSeenAt: now,
-    };
-    batch.set(doc(db, "rooms", roomCode, "players", botId), botPlayer);
-  });
-
-  const msgId = makeMessageId();
-  batch.set(doc(db, "rooms", roomCode, "messages", msgId), {
-    id: msgId,
-    senderId: null,
-    senderName: "النظام",
-    text: `تمت إضافة ${botNames.length} بوت لإكمال الغرفة: ${botNames.join("، ")}.`,
-    type: "alert_gold" as ChatMessageType,
-    createdAt: now + botNames.length + 2,
-  });
-
-  await batch.commit();
-  return botNames.length;
-}
-
-export async function removeAllBots(
-  roomCode: string,
-  hostId: string
-): Promise<number> {
-  const db = getDb();
-  const roomSnap = await getDoc(doc(db, "rooms", roomCode));
-  if (!roomSnap.exists()) return 0;
-  const room = roomSnap.data() as Room;
-  if (room.hostId !== hostId || room.phase !== "lobby") return 0;
-
-  const playersSnap = await getDocs(collection(db, "rooms", roomCode, "players"));
-  const bots = playersSnap.docs
-    .map((d) => d.data() as Player)
-    .filter((p) => p.isBot);
-
-  if (bots.length === 0) return 0;
-
-  const batch = writeBatch(db);
-  bots.forEach((bot) => {
-    batch.delete(doc(db, "rooms", roomCode, "players", bot.id));
-  });
-  const msgId = makeMessageId();
-  batch.set(doc(db, "rooms", roomCode, "messages", msgId), {
-    id: msgId,
-    senderId: null,
-    senderName: "النظام",
-    text: `أزال المضيف ${bots.length} بوت من غرفة الانتظار.`,
-    type: "system" as ChatMessageType,
-    createdAt: Date.now(),
-  });
-
-  await batch.commit();
-  return bots.length;
-}
-
-export async function fillAndStartWithBots(
-  roomCode: string,
-  hostId: string
-): Promise<void> {
-  await fillRoomWithBots(roomCode, hostId, MIN_PLAYERS);
-  await startGame(roomCode, hostId);
-}
-
-export async function fetchRoomAssignmentsForHost(
-  roomCode: string
-): Promise<Record<string, RoleAssignment>> {
-  const db = getDb();
-  const snap = await getDocs(collection(db, "rooms", roomCode, "assignments"));
-  const map: Record<string, RoleAssignment> = {};
-  snap.docs.forEach((d) => {
-    const data = d.data() as RoleAssignment;
-    map[data.playerId] = data;
-  });
-  return map;
-}
-
-export async function sendBotChatMessage(
-  roomCode: string,
-  room: Room,
-  bot: Player,
-  text: string
-): Promise<void> {
-  if (!bot.isBot) return;
-  const trimmed = text.trim();
-  if (!trimmed) return;
-
-  const isSilenced = room.silencedPlayerId === bot.id;
-  const lockCheck = canPlayerSpeakAndChat(room.phase, bot.isAlive, isSilenced);
-  if (!lockCheck.allowed) return;
-
-  const db = getDb();
-  const id = makeMessageId();
-  await setDoc(doc(db, "rooms", roomCode, "messages", id), {
-    id,
-    senderId: bot.id,
-    senderName: `${bot.name} (بوت)`,
-    text: trimmed.slice(0, 240),
-    type: "chat" as ChatMessageType,
-    createdAt: Date.now(),
   });
 }
 

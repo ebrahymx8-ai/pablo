@@ -174,7 +174,7 @@ export function DayDiscussionView({
               >
                 <span className="truncate text-xs font-extrabold text-[var(--theme-ink)]">
                   {p.name}
-                  {p.id === currentPlayerId ? " (أنت)" : p.isBot ? " • بوت" : ""}
+                  {p.id === currentPlayerId ? " (أنت)" : ""}
                 </span>
                 {silenced ? (
                   <span className="shrink-0 rounded-md bg-amber-200 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-950">

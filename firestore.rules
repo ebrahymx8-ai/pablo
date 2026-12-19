@@ -53,13 +53,10 @@ service cloud.firestore {
       );
       allow delete: if isHost(roomCode);
 
-      // Public player roster (no secret roles stored here; Host may add/remove AI bots)
+      // Public player roster (no secret roles stored here)
       match /players/{playerId} {
         allow read: if isSignedIn();
-        allow create: if isSignedIn() && (
-          request.auth.uid == playerId ||
-          (isHost(roomCode) && request.resource.data.isBot == true)
-        );
+        allow create: if isSignedIn() && request.auth.uid == playerId;
         allow update: if isSignedIn() && (request.auth.uid == playerId || isHost(roomCode));
         allow delete: if isSignedIn() && (request.auth.uid == playerId || isHost(roomCode));
       }
@@ -75,23 +72,21 @@ service cloud.firestore {
         allow read, write: if isHost(roomCode) || isGangMember(roomCode);
       }
 
-      // Night actions submitted by active players (or Host on behalf of AI bots)
+      // Night actions submitted by active players
       match /nightActions/{actionId} {
         allow read: if isHost(roomCode) || (isSignedIn() && resource.data.playerId == request.auth.uid);
-        allow create, update: if isSignedIn() && isPlayerInRoom(roomCode) && (
-          request.resource.data.playerId == request.auth.uid ||
-          isHost(roomCode)
-        );
+        allow create, update: if isSignedIn() &&
+          isPlayerInRoom(roomCode) &&
+          request.resource.data.playerId == request.auth.uid;
         allow delete: if isHost(roomCode);
       }
 
-      // Day voting ballots (players or Host on behalf of AI bots)
+      // Day voting ballots
       match /votes/{voteId} {
         allow read: if isPlayerInRoom(roomCode);
-        allow create, update: if isSignedIn() && isPlayerInRoom(roomCode) && (
-          request.resource.data.voterId == request.auth.uid ||
-          isHost(roomCode)
-        );
+        allow create, update: if isSignedIn() &&
+          isPlayerInRoom(roomCode) &&
+          request.resource.data.voterId == request.auth.uid;
         allow delete: if isHost(roomCode);
       }
 
@@ -99,16 +94,8 @@ service cloud.firestore {
       match /messages/{messageId} {
         allow read: if isPlayerInRoom(roomCode);
         allow create: if isSignedIn() && isPlayerInRoom(roomCode) && (
-          // Host system announcements or Host-driven living non-silenced AI bot chat during day discussion
-          (isHost(roomCode) && (
-            request.resource.data.senderId == null ||
-            (
-              roomDoc(roomCode).data.phase == 'day_discussion' &&
-              roomDoc(roomCode).data.silencedPlayerId != request.resource.data.senderId &&
-              get(/databases/$(database)/documents/rooms/$(roomCode)/players/$(request.resource.data.senderId)).data.isBot == true &&
-              get(/databases/$(database)/documents/rooms/$(roomCode)/players/$(request.resource.data.senderId)).data.isAlive == true
-            )
-          )) ||
+          // Host system announcements
+          (isHost(roomCode) && request.resource.data.senderId == null) ||
           // Player messages: only allowed in lobby, ended, or day_discussion if alive and not silenced
           (
             request.resource.data.senderId == request.auth.uid &&

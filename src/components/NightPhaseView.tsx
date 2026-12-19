@@ -483,11 +483,6 @@ export function NightPhaseView({
                       <span className="truncate text-sm font-extrabold text-[var(--theme-ink)]">
                         {target.name}
                       </span>
-                      {target.isBot && (
-                        <span className="shrink-0 rounded-md border border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] px-1 py-0.5 text-[9px] font-black text-[var(--theme-accent-ink)]">
-                          بوت
-                        </span>
-                      )}
                     </div>
                     {isSelected && (
                       <span className="rounded-md bg-[var(--theme-ink)] px-1.5 py-0.5 text-[10px] font-black text-white">

@@ -278,12 +278,11 @@ export function useWebRTC(params: {
     });
   }, [localStream, localPlayerId, attachLocalAudioTracks, sendSignal]);
 
-  // Peer mesh management based on active REAL (non-bot) players in room
-  // Bots are completely isolated from WebRTC and never open audio connections
+  // Peer mesh management based on active players in room
   const remotePlayerIdsKey = useMemo(
     () =>
       players
-        .filter((p) => p.id !== localPlayerId && p.isConnected && !p.isBot)
+        .filter((p) => p.id !== localPlayerId && p.isConnected)
         .map((p) => p.id)
         .sort()
         .join(","),
