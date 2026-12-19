@@ -229,6 +229,7 @@ export interface BotGeminiReplyResult {
   reply: string;
   source: "gemini" | "fallback";
   debugReason: string;
+  modelUsed?: string;
   latencyMs?: number;
 }
 
@@ -294,6 +295,7 @@ export async function requestBotGeminiReply(params: {
         muted: mutedCount,
         eliminated: eliminatedCount,
       },
+      ...(outcome.modelUsed ? { modelUsed: outcome.modelUsed } : {}),
       ...(typeof outcome.latencyMs === "number"
         ? { latencyMs: outcome.latencyMs }
         : {}),
@@ -329,6 +331,7 @@ export async function requestBotGeminiReply(params: {
         reply?: string;
         source?: "gemini" | "fallback";
         debugReason?: string;
+        modelUsed?: string;
         latencyMs?: number;
       };
       if (typeof data.reply === "string" && data.reply.trim().length > 0) {
@@ -337,6 +340,7 @@ export async function requestBotGeminiReply(params: {
           source: data.source === "gemini" ? "gemini" : "fallback",
           debugReason:
             data.debugReason ?? (data.source === "gemini" ? "ok" : "unknown"),
+          modelUsed: data.modelUsed,
           latencyMs: data.latencyMs,
         };
         logOutcome(outcome);

@@ -40,16 +40,103 @@ interface BotChatRequestBody {
   investigatedResult?: InvestigatedResultInput | string | null;
 }
 
-const GEMINI_MODEL = "gemini-2.5-flash";
-const GEMINI_TIMEOUT_MS = 8000;
+const ENDPOINT_VERSION = "v1beta";
+const DEFAULT_MODEL_CANDIDATES = [
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.0-flash",
+  "gemini-2.0-flash-lite",
+  "gemini-1.5-flash",
+  "gemini-1.5-flash-latest",
+] as const;
+const GEMINI_TIMEOUT_MS = 9000;
+
 let loggedMissingApiKey = false;
+let cachedWorkingModel: string | null = null;
+let cachedDiscoveredModels: { models: string[]; fetchedAt: number } | null = null;
+const DISCOVERY_TTL_MS = 10 * 60 * 1000;
 
 function scrubSecretSummary(raw: string): string {
   return raw
     .replace(/AIza[0-9A-Za-z\-_]{20,}/g, "[REDACTED]")
+    .replace(/([?&]key=)[^&\s]+/gi, "$1[REDACTED]")
     .replace(/\r?\n+/g, " ")
     .trim()
-    .slice(0, 140);
+    .slice(0, 400);
+}
+
+function normalizeModelId(raw: string): string {
+  return raw.trim().replace(/^models\//i, "");
+}
+
+function buildInitialModelList(): string[] {
+  const ordered: string[] = [];
+  const envModel = process.env.GEMINI_MODEL?.trim();
+  if (cachedWorkingModel) ordered.push(cachedWorkingModel);
+  if (envModel) ordered.push(normalizeModelId(envModel));
+  for (const m of DEFAULT_MODEL_CANDIDATES) {
+    ordered.push(m);
+  }
+  return Array.from(new Set(ordered.filter(Boolean)));
+}
+
+async function discoverAvailableFlashModels(
+  apiKey: string,
+  signal: AbortSignal
+): Promise<string[]> {
+  if (
+    cachedDiscoveredModels &&
+    Date.now() - cachedDiscoveredModels.fetchedAt < DISCOVERY_TTL_MS
+  ) {
+    return cachedDiscoveredModels.models;
+  }
+
+  try {
+    const url = `https://generativelanguage.googleapis.com/${ENDPOINT_VERSION}/models?key=${encodeURIComponent(
+      apiKey
+    )}`;
+    const res = await fetch(url, { method: "GET", signal });
+    if (!res.ok) {
+      console.warn("[PABLO_BOT_CHAT] /v1beta/models discovery failed", {
+        endpointVersion: ENDPOINT_VERSION,
+        httpStatus: res.status,
+      });
+      return [];
+    }
+
+    const data = (await res.json()) as {
+      models?: Array<{
+        name?: string;
+        supportedGenerationMethods?: string[];
+      }>;
+    };
+
+    const generateContentModels = (data.models ?? [])
+      .filter(
+        (m) =>
+          typeof m.name === "string" &&
+          Array.isArray(m.supportedGenerationMethods) &&
+          m.supportedGenerationMethods.includes("generateContent")
+      )
+      .map((m) => normalizeModelId(m.name!))
+      .filter((name) => name.includes("gemini"));
+
+    // Prioritize flash models first (newest/fastest first), then other gemini models
+    const sorted = [
+      ...generateContentModels.filter((n) => n.includes("flash")),
+      ...generateContentModels.filter((n) => !n.includes("flash")),
+    ];
+
+    cachedDiscoveredModels = { models: sorted, fetchedAt: Date.now() };
+    console.info("[PABLO_BOT_CHAT] Discovered /v1beta/models candidates", {
+      endpointVersion: ENDPOINT_VERSION,
+      count: sorted.length,
+      models: sorted.slice(0, 12),
+    });
+    return sorted;
+  } catch {
+    return [];
+  }
 }
 
 function normalizeName(name: string): string {
@@ -400,6 +487,7 @@ function formatNightSummaryText(summary?: NightContextInput | null): string {
 
 async function callGeminiOnce(params: {
   apiKey: string;
+  model: string;
   systemInstruction: string;
   userPrompt: string;
   includeThinkingConfig: boolean;
@@ -408,7 +496,8 @@ async function callGeminiOnce(params: {
   | { ok: true; text: string; httpStatus: number }
   | { ok: false; httpStatus: number; errorCode: string; errorSummary: string }
 > {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
+  const modelPath = `models/${normalizeModelId(params.model)}:generateContent`;
+  const endpoint = `https://generativelanguage.googleapis.com/${ENDPOINT_VERSION}/${modelPath}?key=${encodeURIComponent(
     params.apiKey
   )}`;
 
@@ -416,7 +505,8 @@ async function callGeminiOnce(params: {
     temperature: 0.85,
     maxOutputTokens: 256,
   };
-  if (params.includeThinkingConfig) {
+  // Only gemini-2.5* models accept thinkingConfig
+  if (params.includeThinkingConfig && params.model.includes("2.5")) {
     generationConfig.thinkingConfig = { thinkingBudget: 0 };
   }
 
@@ -482,7 +572,7 @@ export async function POST(request: Request) {
     body = (await request.json()) as BotChatRequestBody;
   } catch {
     console.warn("[PABLO_BOT_CHAT] invalid_json", {
-      model: GEMINI_MODEL,
+      endpointVersion: ENDPOINT_VERSION,
       httpStatus: 400,
       errorCode: "INVALID_JSON",
       latencyMs: Date.now() - startedAt,
@@ -656,79 +746,150 @@ export async function POST(request: Request) {
   const timeout = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
 
   try {
-    let result = await callGeminiOnce({
-      apiKey,
-      systemInstruction,
-      userPrompt,
-      includeThinkingConfig: true,
-      signal: controller.signal,
-    });
+    const triedModels = new Set<string>();
+    const queue: string[] = buildInitialModelList();
+    let discovered = false;
+    let lastFailure: {
+      model: string;
+      httpStatus: number;
+      errorCode: string;
+      errorSummary: string;
+    } | null = null;
 
-    // If Gemini returns 400 possibly due to thinkingConfig, retry cleanly once without thinkingConfig
-    if (!result.ok && result.httpStatus === 400) {
-      console.warn("[PABLO_BOT_CHAT] Gemini HTTP 400 retry without thinkingConfig", {
-        botName,
-        model: GEMINI_MODEL,
-        httpStatus: result.httpStatus,
-        errorCode: result.errorCode,
-        latencyMs: Date.now() - startedAt,
-        errorSummary: result.errorSummary,
-      });
-      result = await callGeminiOnce({
+    for (let i = 0; i < queue.length; i++) {
+      const model = queue[i];
+      if (!model || triedModels.has(model)) continue;
+      triedModels.add(model);
+
+      let result = await callGeminiOnce({
         apiKey,
+        model,
         systemInstruction,
         userPrompt,
-        includeThinkingConfig: false,
+        includeThinkingConfig: model.includes("2.5"),
         signal: controller.signal,
       });
+
+      // If a 2.5 model returns 400 possibly due to thinkingConfig, retry once without thinkingConfig
+      if (!result.ok && result.httpStatus === 400 && model.includes("2.5")) {
+        console.warn("[PABLO_BOT_CHAT] HTTP 400 retry without thinkingConfig", {
+          botName,
+          endpointVersion: ENDPOINT_VERSION,
+          model,
+          httpStatus: result.httpStatus,
+          errorCode: result.errorCode,
+          latencyMs: Date.now() - startedAt,
+          errorSummary: result.errorSummary,
+        });
+        result = await callGeminiOnce({
+          apiKey,
+          model,
+          systemInstruction,
+          userPrompt,
+          includeThinkingConfig: false,
+          signal: controller.signal,
+        });
+      }
+
+      if (result.ok) {
+        const cleaned = sanitizeReply(result.text, botName);
+        const latencyMs = Date.now() - startedAt;
+        if (cleaned && cleaned.length >= 3) {
+          cachedWorkingModel = model;
+          return NextResponse.json(
+            {
+              reply: cleaned,
+              source: "gemini" as const,
+              debugReason: "ok",
+              modelUsed: model,
+              latencyMs,
+            },
+            { status: 200 }
+          );
+        }
+
+        console.warn("[PABLO_BOT_CHAT] Gemini returned empty reply", {
+          botName,
+          endpointVersion: ENDPOINT_VERSION,
+          model,
+          httpStatus: result.httpStatus,
+          errorCode: "EMPTY_RESPONSE",
+          latencyMs,
+          errorSummary: "Empty or too-short candidate text from Gemini",
+        });
+        return NextResponse.json(
+          {
+            reply: fallback,
+            source: "fallback" as const,
+            debugReason: "empty_response",
+            modelUsed: model,
+            latencyMs,
+          },
+          { status: 200 }
+        );
+      }
+
+      lastFailure = {
+        model,
+        httpStatus: result.httpStatus,
+        errorCode: result.errorCode,
+        errorSummary: result.errorSummary,
+      };
+
+      if (cachedWorkingModel === model) {
+        cachedWorkingModel = null;
+      }
+
+      if (result.httpStatus === 404) {
+        console.warn("[PABLO_BOT_CHAT] Model 404, trying next fallback model", {
+          botName,
+          endpointVersion: ENDPOINT_VERSION,
+          model,
+          httpStatus: result.httpStatus,
+          errorCode: result.errorCode,
+          latencyMs: Date.now() - startedAt,
+          errorSummary: result.errorSummary,
+        });
+
+        // On first 404, query /v1beta/models to auto-discover valid models for this API key
+        if (!discovered) {
+          discovered = true;
+          const liveModels = await discoverAvailableFlashModels(
+            apiKey,
+            controller.signal
+          );
+          for (const candidate of liveModels) {
+            if (!triedModels.has(candidate) && !queue.includes(candidate)) {
+              queue.push(candidate);
+            }
+          }
+        }
+        continue;
+      }
+
+      // For non-404 errors (401/403/429/5xx), stop retrying other models immediately
+      break;
     }
 
     const latencyMs = Date.now() - startedAt;
+    const debugReason = lastFailure
+      ? `http_${lastFailure.httpStatus}`
+      : "no_models_available";
 
-    if (!result.ok) {
-      const debugReason = `http_${result.httpStatus}`;
-      console.error("[PABLO_BOT_CHAT] Gemini request failed", {
-        botName,
-        model: GEMINI_MODEL,
-        httpStatus: result.httpStatus,
-        errorCode: result.errorCode,
-        latencyMs,
-        errorSummary: result.errorSummary,
-      });
-      return NextResponse.json(
-        { reply: fallback, source: "fallback" as const, debugReason, latencyMs },
-        { status: 200 }
-      );
-    }
-
-    const cleaned = sanitizeReply(result.text, botName);
-    if (!cleaned || cleaned.length < 3) {
-      console.warn("[PABLO_BOT_CHAT] Gemini returned empty reply", {
-        botName,
-        model: GEMINI_MODEL,
-        httpStatus: result.httpStatus,
-        errorCode: "EMPTY_RESPONSE",
-        latencyMs,
-        errorSummary: "Empty or too-short candidate text from Gemini",
-      });
-      return NextResponse.json(
-        {
-          reply: fallback,
-          source: "fallback" as const,
-          debugReason: "empty_response",
-          latencyMs,
-        },
-        { status: 200 }
-      );
-    }
+    console.error("[PABLO_BOT_CHAT] All Gemini model attempts failed", {
+      botName,
+      endpointVersion: ENDPOINT_VERSION,
+      model: lastFailure?.model ?? null,
+      triedModels: Array.from(triedModels),
+      httpStatus: lastFailure?.httpStatus ?? null,
+      errorCode: lastFailure?.errorCode ?? "NO_MODEL",
+      latencyMs,
+      errorSummary:
+        lastFailure?.errorSummary ?? "No compatible generateContent model found",
+    });
 
     return NextResponse.json(
-      {
-        reply: cleaned,
-        source: "gemini" as const,
-        debugReason: "ok",
-        latencyMs,
-      },
+      { reply: fallback, source: "fallback" as const, debugReason, latencyMs },
       { status: 200 }
     );
   } catch (err) {
@@ -741,7 +902,8 @@ export async function POST(request: Request) {
       err instanceof Error ? scrubSecretSummary(err.message) : "Unknown fetch error";
     console.error("[PABLO_BOT_CHAT] Gemini call threw exception", {
       botName,
-      model: GEMINI_MODEL,
+      endpointVersion: ENDPOINT_VERSION,
+      model: cachedWorkingModel ?? DEFAULT_MODEL_CANDIDATES[0],
       httpStatus: null,
       errorCode: isAbort ? "TIMEOUT" : "NETWORK_ERROR",
       latencyMs,
