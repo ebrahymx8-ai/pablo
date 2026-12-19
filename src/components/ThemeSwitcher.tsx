@@ -10,9 +10,13 @@ import {
 
 interface ThemeSwitcherProps {
   variant?: "compact" | "full";
+  showSoundToggle?: boolean;
 }
 
-export function ThemeSwitcher({ variant = "compact" }: ThemeSwitcherProps) {
+export function ThemeSwitcher({
+  variant = "compact",
+  showSoundToggle = true,
+}: ThemeSwitcherProps) {
   const { theme, setTheme, sfxMuted, toggleSfxMuted } = useTheme();
 
   if (variant === "compact") {
@@ -55,23 +59,25 @@ export function ThemeSwitcher({ variant = "compact" }: ThemeSwitcherProps) {
           })}
         </div>
 
-        <button
-          type="button"
-          onClick={toggleSfxMuted}
-          title={sfxMuted ? "تفعيل أصوات الثيم" : "كتم أصوات الثيم"}
-          aria-label={sfxMuted ? "تفعيل أصوات الثيم" : "كتم أصوات الثيم"}
-          className={`flex h-8 w-8 items-center justify-center rounded-xl border transition ${
-            sfxMuted
-              ? "border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] text-[var(--theme-ink-muted)]"
-              : "border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] text-[var(--theme-accent-ink)]"
-          }`}
-        >
-          {sfxMuted ? (
-            <VolumeX className="h-3.5 w-3.5" />
-          ) : (
-            <Volume2 className="h-3.5 w-3.5" />
-          )}
-        </button>
+        {showSoundToggle && (
+          <button
+            type="button"
+            onClick={toggleSfxMuted}
+            title={sfxMuted ? "تفعيل أصوات الثيم" : "كتم أصوات الثيم"}
+            aria-label={sfxMuted ? "تفعيل أصوات الثيم" : "كتم أصوات الثيم"}
+            className={`flex h-8 w-8 items-center justify-center rounded-xl border transition ${
+              sfxMuted
+                ? "border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] text-[var(--theme-ink-muted)]"
+                : "border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] text-[var(--theme-accent-ink)]"
+            }`}
+          >
+            {sfxMuted ? (
+              <VolumeX className="h-3.5 w-3.5" />
+            ) : (
+              <Volume2 className="h-3.5 w-3.5" />
+            )}
+          </button>
+        )}
       </div>
     );
   }

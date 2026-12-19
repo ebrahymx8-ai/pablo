@@ -99,9 +99,22 @@ export function VotingPhaseView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded-2xl border border-[var(--theme-primary-border)] bg-[var(--theme-surface)] px-4 py-2 font-mono text-xl font-black text-[var(--theme-primary-ink)] shadow-xs">
-            <Clock className="h-5 w-5" />
-            <span>{formatSecondsArabic(remainingSeconds)}</span>
+          <div className="flex flex-col items-end">
+            <div
+              className={`flex items-center gap-2 rounded-2xl border px-4 py-2 font-mono text-xl font-black shadow-xs transition ${
+                remainingSeconds > 0 && remainingSeconds <= 10
+                  ? "timer-urgent border-red-600 bg-red-600 text-white"
+                  : "border-[var(--theme-primary-border)] bg-[var(--theme-surface)] text-[var(--theme-primary-ink)]"
+              }`}
+            >
+              <Clock className="h-5 w-5" />
+              <span>{formatSecondsArabic(remainingSeconds)}</span>
+            </div>
+            {remainingSeconds > 0 && remainingSeconds <= 10 && (
+              <span className="mt-1 text-[10px] font-black text-red-700">
+                آخر 10 ثوانٍ للتصويت!
+              </span>
+            )}
           </div>
         </div>
 

@@ -1,12 +1,22 @@
 "use client";
 
-import React, { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   AlertCircle,
   BookOpen,
+  History,
   Loader2,
   LogOut,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { ChatDrawer } from "@/components/ChatDrawer";
@@ -17,6 +27,7 @@ import { LobbyView } from "@/components/LobbyView";
 import { NightPhaseView } from "@/components/NightPhaseView";
 import { PabloLogo } from "@/components/PabloLogo";
 import { RoleGuideModal } from "@/components/RoleGuideModal";
+import { RoundHistoryDrawer } from "@/components/RoundHistoryDrawer";
 import { SecretRoleCard } from "@/components/SecretRoleCard";
 import { useTheme } from "@/components/ThemeProvider";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
@@ -26,6 +37,14 @@ import { useRoomState } from "@/hooks/useRoomState";
 import { useWebRTC } from "@/hooks/useWebRTC";
 import { resolvePlayerIdentity } from "@/lib/firebase";
 import { normalizeRoomCode } from "@/lib/gameLogic";
+import {
+  playCountdownTickSound,
+  playDawnSound,
+  playEliminationSound,
+  playNightStartSound,
+  playSavedSound,
+  playVotingEndSound,
+} from "@/lib/themeSound";
 import {
   joinRoom,
   leaveRoom,
@@ -48,7 +67,7 @@ import { NightActionType, RoomSettings } from "@/types/game";
 export function RoomClient() {
   const params = useParams<{ code: string }>();
   const router = useRouter();
-  const { theme } = useTheme();
+  const { theme, sfxMuted, toggleSfxMuted } = useTheme();
   const roomCode = normalizeRoomCode(params?.code ?? "");
 
   const [playerId, setPlayerId] = useState<string | null>(null);
@@ -59,7 +78,12 @@ export function RoomClient() {
 
   const [chatOpen, setChatOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [seenMsgCount, setSeenMsgCount] = useState(0);
+
+  const prevPhaseKeyRef = useRef<string | null>(null);
+  const lastVotingRoundSoundRef = useRef<number>(0);
+  const lastCountdownTickKeyRef = useRef<string | null>(null);
 
   // Resolve Firebase Auth / localStorage player identity on mount
   useEffect(() => {
@@ -139,6 +163,97 @@ export function RoomClient() {
     setSeenMsgCount(messages.length);
     setChatOpen(false);
   }, [messages.length]);
+
+  // Lightweight theme-aware event sounds on phase transitions
+  const roomPhaseForSfx = room?.phase ?? null;
+  const roomRoundForSfx = room?.round ?? 0;
+  const lastVotingRoundForSfx = room?.lastVotingSummary?.round ?? 0;
+  const lastNightSavedForSfx = room?.lastNightSummary?.doctorSaved ?? false;
+  const lastNightElimForSfx = Boolean(
+    room?.lastNightSummary?.eliminatedPlayerId
+  );
+
+  useEffect(() => {
+    if (!isInRoom || !roomPhaseForSfx) return;
+
+    const currentKey = `${roomPhaseForSfx}_${roomRoundForSfx}`;
+    const prevKey = prevPhaseKeyRef.current;
+    prevPhaseKeyRef.current = currentKey;
+
+    if (!prevKey || prevKey === currentKey) return;
+
+    const followUpTimers: ReturnType<typeof setTimeout>[] = [];
+
+    if (
+      lastVotingRoundForSfx > 0 &&
+      lastVotingRoundForSfx !== lastVotingRoundSoundRef.current &&
+      prevKey.startsWith("voting_")
+    ) {
+      lastVotingRoundSoundRef.current = lastVotingRoundForSfx;
+      playVotingEndSound(theme, sfxMuted);
+      if (roomPhaseForSfx === "night") {
+        followUpTimers.push(
+          setTimeout(() => playNightStartSound(theme, sfxMuted), 450)
+        );
+      }
+      return () => {
+        followUpTimers.forEach((t) => clearTimeout(t));
+      };
+    }
+
+    if (roomPhaseForSfx === "night") {
+      playNightStartSound(theme, sfxMuted);
+    } else if (roomPhaseForSfx === "day_discussion") {
+      playDawnSound(theme, sfxMuted);
+      if (lastNightSavedForSfx) {
+        followUpTimers.push(
+          setTimeout(() => playSavedSound(theme, sfxMuted), 550)
+        );
+      } else if (lastNightElimForSfx) {
+        followUpTimers.push(
+          setTimeout(() => playEliminationSound(theme, sfxMuted), 550)
+        );
+      }
+    }
+
+    return () => {
+      followUpTimers.forEach((t) => clearTimeout(t));
+    };
+  }, [
+    isInRoom,
+    roomPhaseForSfx,
+    roomRoundForSfx,
+    lastVotingRoundForSfx,
+    lastNightSavedForSfx,
+    lastNightElimForSfx,
+    theme,
+    sfxMuted,
+  ]);
+
+  // Last-10-seconds gentle audio tick during timed phases
+  useEffect(() => {
+    if (
+      !isInRoom ||
+      !roomPhaseForSfx ||
+      (roomPhaseForSfx !== "night" &&
+        roomPhaseForSfx !== "day_discussion" &&
+        roomPhaseForSfx !== "voting")
+    ) {
+      return;
+    }
+    if (remainingSeconds <= 0 || remainingSeconds > 10) return;
+
+    const tickKey = `${roomPhaseForSfx}_${roomRoundForSfx}_${remainingSeconds}`;
+    if (lastCountdownTickKeyRef.current === tickKey) return;
+    lastCountdownTickKeyRef.current = tickKey;
+    playCountdownTickSound(remainingSeconds, sfxMuted);
+  }, [
+    isInRoom,
+    roomPhaseForSfx,
+    roomRoundForSfx,
+    remainingSeconds,
+    sfxMuted,
+  ]);
 
   const handleDirectJoin = async (e: FormEvent) => {
     e.preventDefault();
@@ -364,7 +479,39 @@ export function RoomClient() {
           </span>
 
           <div className="flex items-center gap-1.5">
-            <ThemeSwitcher variant="compact" />
+            <ThemeSwitcher variant="compact" showSoundToggle={false} />
+            <button
+              type="button"
+              onClick={toggleSfxMuted}
+              className={`flex h-9 w-9 items-center justify-center rounded-xl border transition ${
+                sfxMuted
+                  ? "border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] text-[var(--theme-ink-muted)]"
+                  : "border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] text-[var(--theme-accent-ink)] hover:border-[var(--theme-primary)]"
+              }`}
+              title={sfxMuted ? "تشغيل أصوات الغرفة" : "كتم أصوات الغرفة"}
+              aria-label={sfxMuted ? "تشغيل أصوات الغرفة" : "كتم أصوات الغرفة"}
+            >
+              {sfxMuted ? (
+                <VolumeX className="h-4 w-4" />
+              ) : (
+                <Volume2 className="h-4 w-4" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(true)}
+              className="relative flex h-9 items-center justify-center gap-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] px-2.5 text-xs font-extrabold text-[var(--theme-ink)] transition hover:border-[var(--theme-primary)] hover:text-[var(--theme-primary-ink)]"
+              title="سجل الجولات"
+              aria-label="سجل الجولات"
+            >
+              <History className="h-4 w-4 text-[var(--theme-primary)]" />
+              <span className="hidden sm:inline">سجل الجولات</span>
+              {(room.roundHistory?.length ?? 0) > 0 && (
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--theme-primary)] px-1 text-[10px] font-black text-[var(--theme-on-primary)]">
+                  {room.roundHistory?.length}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setGuideOpen(true)}
@@ -510,6 +657,14 @@ export function RoomClient() {
         chatAllowed={commStatus.allowed}
         lockReasonAr={commStatus.reasonAr}
         onSendMessage={handleSendChat}
+      />
+
+      {/* Round History Drawer */}
+      <RoundHistoryDrawer
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        history={room.roundHistory ?? []}
+        revealRoleOnElimination={room.settings.revealRoleOnElimination}
       />
 
       {/* In-Room Quick Role Guide Modal */}

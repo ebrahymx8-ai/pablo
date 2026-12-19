@@ -38,9 +38,36 @@ import {
   RoleId,
   Room,
   RoomSettings,
+  RoundHistoryEntry,
   VoteRecord,
   VotingSummary,
 } from "@/types/game";
+
+function upsertRoundHistory(
+  existing: RoundHistoryEntry[] | undefined,
+  round: number,
+  patch: Partial<Pick<RoundHistoryEntry, "night" | "voting">>,
+  now: number
+): RoundHistoryEntry[] {
+  const list = [...(existing ?? [])];
+  const idx = list.findIndex((item) => item.round === round);
+  if (idx >= 0) {
+    list[idx] = {
+      ...list[idx],
+      ...(patch.night !== undefined ? { night: patch.night } : {}),
+      ...(patch.voting !== undefined ? { voting: patch.voting } : {}),
+      updatedAt: now,
+    };
+  } else {
+    list.push({
+      round,
+      night: patch.night ?? null,
+      voting: patch.voting ?? null,
+      updatedAt: now,
+    });
+  }
+  return list.sort((a, b) => a.round - b.round);
+}
 
 function makeMessageId(): string {
   return `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -103,6 +130,7 @@ export async function createRoom(
     doctorSelfHealUsed: false,
     lastNightSummary: null,
     lastVotingSummary: null,
+    roundHistory: [],
     winner: null,
     winReason: null,
     revealedRoles: {},
@@ -370,6 +398,7 @@ export async function startGame(
       doctorSelfHealUsed: false,
       lastNightSummary: null,
       lastVotingSummary: null,
+      roundHistory: [],
       winner: null,
       winReason: null,
       revealedRoles: {},
@@ -832,6 +861,22 @@ export async function resolveNightPhase(
       rightHandPromoted,
     };
 
+    const nextRoundHistory = upsertRoundHistory(
+      room.roundHistory,
+      expectedRound,
+      {
+        night: {
+          eliminatedPlayerName,
+          eliminatedRole: room.settings.revealRoleOnElimination
+            ? eliminatedRole
+            : null,
+          doctorSaved,
+          silencedPlayerName,
+        },
+      },
+      now
+    );
+
     // 7) Check Win Conditions
     const winResult = evaluateWinCondition(
       Object.values(playersMap),
@@ -851,6 +896,7 @@ export async function resolveNightPhase(
         lastSilencedPlayerId: nextLastSilencedId,
         doctorSelfHealUsed,
         lastNightSummary: nightSummary,
+        roundHistory: nextRoundHistory,
         winner: winResult.winner,
         winReason: winResult.winReason,
         revealedRoles,
@@ -883,6 +929,7 @@ export async function resolveNightPhase(
       lastSilencedPlayerId: nextLastSilencedId,
       doctorSelfHealUsed,
       lastNightSummary: nightSummary,
+      roundHistory: nextRoundHistory,
       revealedRoles,
     });
 
@@ -905,7 +952,7 @@ export async function resolveNightPhase(
       const roleNote =
         room.settings.revealRoleOnElimination && eliminatedRole
           ? ` (دوره كان: ${ROLE_DEFINITIONS[eliminatedRole].nameAr})`
-          : "";
+          : " (دور سري)";
       pushMsg(
         `أشرق الصباح بخبر صادم: تمت تصفية ${eliminatedPlayerName} الليلة!${roleNote}`,
         "alert_danger"
@@ -1133,6 +1180,22 @@ export async function resolveVotingPhase(
       rightHandPromoted,
     };
 
+    const nextRoundHistory = upsertRoundHistory(
+      room.roundHistory,
+      expectedRound,
+      {
+        voting: {
+          eliminatedPlayerName,
+          eliminatedRole: room.settings.revealRoleOnElimination
+            ? eliminatedRole
+            : null,
+          isTie,
+          isSkipWin,
+        },
+      },
+      now
+    );
+
     const winResult = evaluateWinCondition(
       Object.values(playersMap),
       assignmentsMap
@@ -1142,7 +1205,7 @@ export async function resolveVotingPhase(
       ? `قررت المدينة إقصاء ${eliminatedPlayerName} بالتصويت (${maxVotes} أصوات)${
           room.settings.revealRoleOnElimination && eliminatedRole
             ? ` — دوره كان: ${ROLE_DEFINITIONS[eliminatedRole].nameAr}`
-            : ""
+            : " — دور سري"
         }.`
       : isSkipWin
         ? `فاز خيار «تسكيب» (${maxVotes} أصوات) — لم يُستبعد أحد هذه الجولة.`
@@ -1158,6 +1221,7 @@ export async function resolveVotingPhase(
         phaseEndsAt: null,
         silencedPlayerId: null,
         lastVotingSummary: votingSummary,
+        roundHistory: nextRoundHistory,
         winner: winResult.winner,
         winReason: winResult.winReason,
         revealedRoles,
@@ -1195,6 +1259,7 @@ export async function resolveVotingPhase(
       phaseEndsAt: now + room.settings.nightSeconds * 1000,
       silencedPlayerId: null,
       lastVotingSummary: votingSummary,
+      roundHistory: nextRoundHistory,
       revealedRoles,
       activeNightRoleCount,
     });
@@ -1251,6 +1316,7 @@ export async function resetRoomToLobby(
       doctorSelfHealUsed: false,
       lastNightSummary: null,
       lastVotingSummary: null,
+      roundHistory: [],
       winner: null,
       winReason: null,
       revealedRoles: {},

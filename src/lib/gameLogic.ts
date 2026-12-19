@@ -72,6 +72,12 @@ export function validateStartGame(
   if (settings.discussionSeconds < 30 || settings.discussionSeconds > 600) {
     return "مدة مؤقت الحوار يجب أن تكون بين 30 و600 ثانية.";
   }
+  if (settings.nightSeconds < 15 || settings.nightSeconds > 180) {
+    return "مدة مرحلة الليل يجب أن تكون بين 15 و180 ثانية.";
+  }
+  if (settings.votingSeconds < 15 || settings.votingSeconds > 180) {
+    return "مدة التصويت يجب أن تكون بين 15 و180 ثانية.";
+  }
 
   return null;
 }

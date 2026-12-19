@@ -70,9 +70,22 @@ export function DayDiscussionView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded-2xl border border-[var(--theme-day-border)] bg-[var(--theme-surface)] px-4 py-2 font-mono text-2xl font-black text-[var(--theme-day-ink)] shadow-xs">
-            <Clock className="h-5 w-5" />
-            <span>{formatSecondsArabic(remainingSeconds)}</span>
+          <div className="flex flex-col items-end">
+            <div
+              className={`flex items-center gap-2 rounded-2xl border px-4 py-2 font-mono text-2xl font-black shadow-xs transition ${
+                remainingSeconds > 0 && remainingSeconds <= 10
+                  ? "timer-urgent border-red-600 bg-red-600 text-white"
+                  : "border-[var(--theme-day-border)] bg-[var(--theme-surface)] text-[var(--theme-day-ink)]"
+              }`}
+            >
+              <Clock className="h-5 w-5" />
+              <span>{formatSecondsArabic(remainingSeconds)}</span>
+            </div>
+            {remainingSeconds > 0 && remainingSeconds <= 10 && (
+              <span className="mt-1 text-[10px] font-black text-red-700">
+                آخر 10 ثوانٍ قبل التصويت!
+              </span>
+            )}
           </div>
         </div>
 
@@ -105,14 +118,15 @@ export function DayDiscussionView({
                 <h3 className="text-base font-black text-[var(--theme-primary-ink)]">
                   تمت تصفية {summary.eliminatedPlayerName} الليلة!
                 </h3>
-                {summary.eliminatedRole && (
-                  <p className="mt-0.5 text-xs font-bold text-[var(--theme-ink)]">
-                    دوره الحقيقي كان:{" "}
-                    <span className="text-[var(--theme-accent-ink)]">
-                      {getRoleDefinition(summary.eliminatedRole, theme).nameAr}
-                    </span>
-                  </p>
-                )}
+                <p className="mt-0.5 text-xs font-bold text-[var(--theme-ink)]">
+                  الدور:{" "}
+                  <span className="text-[var(--theme-accent-ink)]">
+                    {summary.eliminatedRole &&
+                    room.settings.revealRoleOnElimination
+                      ? getRoleDefinition(summary.eliminatedRole, theme).nameAr
+                      : "دور سري"}
+                  </span>
+                </p>
               </div>
             </div>
           ) : summary.doctorSaved ? (
@@ -205,11 +219,13 @@ export function DayDiscussionView({
                     className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] px-3 py-1 text-xs text-[var(--theme-ink-muted)] line-through"
                   >
                     <span>{p.name}</span>
-                    {revealed && (
-                      <span className="no-underline text-[10px] font-extrabold text-[var(--theme-accent-ink)]">
-                        ({getRoleDefinition(revealed, theme).nameAr})
-                      </span>
-                    )}
+                    <span className="no-underline text-[10px] font-extrabold text-[var(--theme-accent-ink)]">
+                      (
+                      {revealed && room.settings.revealRoleOnElimination
+                        ? getRoleDefinition(revealed, theme).nameAr
+                        : "دور سري"}
+                      )
+                    </span>
                   </span>
                 );
               })}

@@ -7,10 +7,12 @@ import {
   Copy,
   Crown,
   Link2,
+  MoonStar,
   Play,
   Settings2,
   Shield,
   Users,
+  Vote,
 } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
@@ -30,7 +32,9 @@ interface LobbyViewProps {
   onStartGame: () => Promise<void>;
 }
 
-const TIMER_PRESETS = [60, 90, 120, 180];
+const DISCUSSION_PRESETS = [60, 90, 120, 180];
+const NIGHT_PRESETS = [20, 30, 45, 60, 90];
+const VOTING_PRESETS = [20, 30, 45, 60];
 
 export function LobbyView({
   room,
@@ -234,62 +238,131 @@ export function LobbyView({
           )}
         </div>
 
-        {/* Discussion Timer */}
-        <div className="mb-5 rounded-2xl border border-[var(--theme-day-border)] bg-[var(--theme-day-soft)] p-4">
-          <div className="mb-2.5 flex items-center justify-between">
-            <span className="flex items-center gap-2 text-sm font-extrabold text-[var(--theme-ink)]">
-              <Clock className="h-4 w-4 text-[var(--theme-day)]" />
-              مؤقت الحوار والمناقشة
-            </span>
-            <span className="rounded-lg border border-[var(--theme-day-border)] bg-[var(--theme-surface)] px-2.5 py-0.5 text-xs font-extrabold text-[var(--theme-day-ink)]">
-              {room.settings.discussionSeconds} ثانية
-            </span>
-          </div>
-
-          <div className="grid grid-cols-4 gap-2">
-            {TIMER_PRESETS.map((sec) => {
-              const active = room.settings.discussionSeconds === sec;
-              return (
-                <button
-                  key={sec}
-                  type="button"
-                  disabled={!isHost}
-                  onClick={() => {
-                    setCustomSeconds(String(sec));
-                    void onUpdateSettings({ discussionSeconds: sec });
-                  }}
-                  className={`rounded-xl border py-2 text-xs font-extrabold transition ${
-                    active
-                      ? "border-[var(--theme-day)] bg-[var(--theme-day)] text-white shadow-xs"
-                      : "border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-ink)] hover:border-[var(--theme-day)]"
-                  } disabled:cursor-not-allowed disabled:opacity-65`}
-                >
-                  {sec} ث
-                </button>
-              );
-            })}
-          </div>
-
-          {isHost && (
-            <div className="mt-3 flex items-center gap-2">
-              <input
-                type="number"
-                min={30}
-                max={600}
-                value={customSeconds}
-                onChange={(e) => setCustomSeconds(e.target.value)}
-                className="w-28 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] px-3 py-1.5 text-xs font-bold text-[var(--theme-ink)] focus:border-[var(--theme-day)] focus:outline-none"
-                aria-label="مدة مخصصة بالثواني"
-              />
-              <button
-                type="button"
-                onClick={handleCustomTimerApply}
-                className="rounded-xl border border-[var(--theme-day-border)] bg-[var(--theme-surface)] px-3 py-1.5 text-xs font-extrabold text-[var(--theme-day-ink)] transition hover:bg-[var(--theme-day)] hover:text-white"
-              >
-                تطبيق مدة مخصصة (30-600ث)
-              </button>
+        {/* Quick Timers Grid (Night, Discussion, Voting) */}
+        <div className="mb-5 space-y-3">
+          {/* Night Timer */}
+          <div className="rounded-2xl border border-[var(--theme-primary-border)] bg-[var(--theme-primary-soft)] p-3.5">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="flex items-center gap-2 text-xs font-extrabold text-[var(--theme-ink)]">
+                <MoonStar className="h-4 w-4 text-[var(--theme-primary)]" />
+                مدة الليل
+              </span>
+              <span className="rounded-lg border border-[var(--theme-primary-border)] bg-[var(--theme-surface)] px-2.5 py-0.5 text-xs font-extrabold text-[var(--theme-primary-ink)]">
+                {room.settings.nightSeconds} ثانية
+              </span>
             </div>
-          )}
+            <div className="grid grid-cols-5 gap-1.5">
+              {NIGHT_PRESETS.map((sec) => {
+                const active = room.settings.nightSeconds === sec;
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    disabled={!isHost}
+                    onClick={() => void onUpdateSettings({ nightSeconds: sec })}
+                    className={`rounded-xl border py-1.5 text-xs font-extrabold transition ${
+                      active
+                        ? "border-[var(--theme-primary)] bg-[var(--theme-primary)] text-[var(--theme-on-primary)] shadow-xs"
+                        : "border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-ink)] hover:border-[var(--theme-primary)]"
+                    } disabled:cursor-not-allowed disabled:opacity-65`}
+                  >
+                    {sec} ث
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Discussion Timer */}
+          <div className="rounded-2xl border border-[var(--theme-day-border)] bg-[var(--theme-day-soft)] p-3.5">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="flex items-center gap-2 text-xs font-extrabold text-[var(--theme-ink)]">
+                <Clock className="h-4 w-4 text-[var(--theme-day)]" />
+                مدة الحوار والمناقشة
+              </span>
+              <span className="rounded-lg border border-[var(--theme-day-border)] bg-[var(--theme-surface)] px-2.5 py-0.5 text-xs font-extrabold text-[var(--theme-day-ink)]">
+                {room.settings.discussionSeconds} ثانية
+              </span>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2">
+              {DISCUSSION_PRESETS.map((sec) => {
+                const active = room.settings.discussionSeconds === sec;
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    disabled={!isHost}
+                    onClick={() => {
+                      setCustomSeconds(String(sec));
+                      void onUpdateSettings({ discussionSeconds: sec });
+                    }}
+                    className={`rounded-xl border py-1.5 text-xs font-extrabold transition ${
+                      active
+                        ? "border-[var(--theme-day)] bg-[var(--theme-day)] text-white shadow-xs"
+                        : "border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-ink)] hover:border-[var(--theme-day)]"
+                    } disabled:cursor-not-allowed disabled:opacity-65`}
+                  >
+                    {sec} ث
+                  </button>
+                );
+              })}
+            </div>
+
+            {isHost && (
+              <div className="mt-2.5 flex items-center gap-2">
+                <input
+                  type="number"
+                  min={30}
+                  max={600}
+                  value={customSeconds}
+                  onChange={(e) => setCustomSeconds(e.target.value)}
+                  className="w-24 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] px-3 py-1.5 text-xs font-bold text-[var(--theme-ink)] focus:border-[var(--theme-day)] focus:outline-none"
+                  aria-label="مدة مخصصة بالثواني"
+                />
+                <button
+                  type="button"
+                  onClick={handleCustomTimerApply}
+                  className="rounded-xl border border-[var(--theme-day-border)] bg-[var(--theme-surface)] px-3 py-1.5 text-xs font-extrabold text-[var(--theme-day-ink)] transition hover:bg-[var(--theme-day)] hover:text-white"
+                >
+                  تطبيق مدة مخصصة (30-600ث)
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Voting Timer */}
+          <div className="rounded-2xl border border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] p-3.5">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="flex items-center gap-2 text-xs font-extrabold text-[var(--theme-ink)]">
+                <Vote className="h-4 w-4 text-[var(--theme-accent-ink)]" />
+                مدة التصويت
+              </span>
+              <span className="rounded-lg border border-[var(--theme-accent-border)] bg-[var(--theme-surface)] px-2.5 py-0.5 text-xs font-extrabold text-[var(--theme-accent-ink)]">
+                {room.settings.votingSeconds} ثانية
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-2">
+              {VOTING_PRESETS.map((sec) => {
+                const active = room.settings.votingSeconds === sec;
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    disabled={!isHost}
+                    onClick={() => void onUpdateSettings({ votingSeconds: sec })}
+                    className={`rounded-xl border py-1.5 text-xs font-extrabold transition ${
+                      active
+                        ? "border-[var(--theme-accent)] bg-[var(--theme-accent)] text-[var(--theme-on-accent)] shadow-xs"
+                        : "border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-ink)] hover:border-[var(--theme-accent)]"
+                    } disabled:cursor-not-allowed disabled:opacity-65`}
+                  >
+                    {sec} ث
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         {/* Role Toggles */}
@@ -332,8 +405,8 @@ export function LobbyView({
           />
 
           <SettingToggleRow
-            title="كشف دور المُقصى بعد التصويت والتصفية"
-            description="إعلان الدور الحقيقي للاعب الذي يخرج من اللعبة فوراً."
+            title="كشف الدور بعد الخروج"
+            description="عند التفعيل يظهر دور اللاعب المترجم حسب الثيم، وعند التعطيل يُخفى كـ «دور سري» حتى نهاية المباراة."
             checked={room.settings.revealRoleOnElimination}
             disabled={!isHost}
             accent="gold"

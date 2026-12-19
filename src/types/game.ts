@@ -138,6 +138,23 @@ export interface VotingSummary {
   rightHandPromoted: boolean;
 }
 
+export interface RoundHistoryEntry {
+  round: number;
+  night: {
+    eliminatedPlayerName: string | null;
+    eliminatedRole: RoleId | null;
+    doctorSaved: boolean;
+    silencedPlayerName: string | null;
+  } | null;
+  voting: {
+    eliminatedPlayerName: string | null;
+    eliminatedRole: RoleId | null;
+    isTie: boolean;
+    isSkipWin: boolean;
+  } | null;
+  updatedAt: number;
+}
+
 export interface Room {
   code: string;
   hostId: string;
@@ -152,6 +169,7 @@ export interface Room {
   doctorSelfHealUsed: boolean;
   lastNightSummary: NightSummary | null;
   lastVotingSummary: VotingSummary | null;
+  roundHistory?: RoundHistoryEntry[];
   winner: "town" | "gang" | null;
   winReason: string | null;
   revealedRoles: Record<string, RoleId>;
