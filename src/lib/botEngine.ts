@@ -228,7 +228,7 @@ export interface BotReplyToPayload {
 export interface BotGeminiReplyResult {
   reply: string;
   source: "gemini" | "fallback";
-  reason?: string;
+  debugReason?: string;
 }
 
 /**
@@ -241,7 +241,6 @@ export function findMentionedPlayer(
 ): Player | null {
   const cleanText = text.trim();
   if (!cleanText) return null;
-  // Sort by name length descending so longer names match before shorter substrings
   const sorted = [...players]
     .filter((p) => p.isAlive && p.id !== excludePlayerId)
     .sort((a, b) => b.name.trim().length - a.name.trim().length);
@@ -259,11 +258,14 @@ export async function requestBotGeminiReply(params: {
   botName: string;
   botRole: string;
   alivePlayers: string[];
+  mutedPlayerNames: string[];
+  deadOrEliminatedNames: string[];
+  lastSpeakerName: string | null;
+  lastBotReplies: string[];
   recentMessages: BotRecentMessagePayload[];
   lastNightSummary: BotNightSummaryPayload | null;
   replyToMessage: BotReplyToPayload | null;
   targetBotName: string | null;
-  previousBotReplies: string[];
   investigatedResult?: {
     targetName: string;
     result: "gang" | "innocent";
@@ -271,6 +273,8 @@ export async function requestBotGeminiReply(params: {
   fallbackParams: {
     bot: Player;
     livingPlayers: Player[];
+    mutedPlayerNames: string[];
+    deadOrEliminatedNames: string[];
     room: Room;
     usedMessages: Set<string>;
     replyToMessage?: BotReplyToPayload | null;
@@ -284,11 +288,14 @@ export async function requestBotGeminiReply(params: {
         botName: params.botName,
         botRole: params.botRole,
         alivePlayers: params.alivePlayers,
+        mutedPlayerNames: params.mutedPlayerNames,
+        deadOrEliminatedNames: params.deadOrEliminatedNames,
+        lastSpeakerName: params.lastSpeakerName,
+        lastBotReplies: params.lastBotReplies.slice(-8),
         recentMessages: params.recentMessages.slice(-8),
         lastNightSummary: params.lastNightSummary,
         replyToMessage: params.replyToMessage,
         targetBotName: params.targetBotName,
-        previousBotReplies: params.previousBotReplies.slice(-8),
         investigatedResult: params.investigatedResult ?? null,
       }),
     });
@@ -296,62 +303,97 @@ export async function requestBotGeminiReply(params: {
       const data = (await res.json()) as {
         reply?: string;
         source?: "gemini" | "fallback";
-        reason?: string;
+        debugReason?: string;
       };
       if (typeof data.reply === "string" && data.reply.trim().length > 0) {
         return {
           reply: data.reply.trim(),
           source: data.source === "gemini" ? "gemini" : "fallback",
-          reason: data.reason,
+          debugReason: data.debugReason,
         };
       }
       return {
         reply: generateBotDayChatMessage(params.fallbackParams),
         source: "fallback",
-        reason: "client_empty_payload",
+        debugReason: "client_empty_payload",
       };
     }
     return {
       reply: generateBotDayChatMessage(params.fallbackParams),
       source: "fallback",
-      reason: `client_http_${res.status}`,
+      debugReason: `client_http_${res.status}`,
     };
   } catch {
     return {
       reply: generateBotDayChatMessage(params.fallbackParams),
       source: "fallback",
-      reason: "client_fetch_error",
+      debugReason: "client_fetch_error",
     };
   }
 }
 
 /**
  * Generates a short, context-aware Saudi Arabic discussion message when API is unreachable.
+ * Strictly excludes muted and dead/eliminated players from direct addressing.
  */
 export function generateBotDayChatMessage(params: {
   bot: Player;
   livingPlayers: Player[];
+  mutedPlayerNames: string[];
+  deadOrEliminatedNames: string[];
   room: Room;
   usedMessages: Set<string>;
   replyToMessage?: BotReplyToPayload | null;
 }): string {
-  const { bot, livingPlayers, room, usedMessages, replyToMessage } = params;
-  const others = livingPlayers.filter((p) => p.id !== bot.id);
-  const randomOther = pickRandom(others)?.name ?? "واحد منكم";
+  const {
+    bot,
+    livingPlayers,
+    mutedPlayerNames,
+    deadOrEliminatedNames,
+    room,
+    usedMessages,
+    replyToMessage,
+  } = params;
+
+  const norm = (s: string) => s.replace(/\s*\(بوت\)\s*$/u, "").trim().toLowerCase();
+  const mutedSet = new Set(mutedPlayerNames.map(norm));
+  const deadSet = new Set(deadOrEliminatedNames.map(norm));
+
+  const speakableOthers = livingPlayers.filter((p) => {
+    const n = norm(p.name);
+    return p.id !== bot.id && !mutedSet.has(n) && !deadSet.has(n);
+  });
+
+  const randomSpeakable = pickRandom(speakableOthers)?.name ?? null;
   const candidates: string[] = [];
 
   if (replyToMessage) {
     const sender = replyToMessage.senderName.replace(/\s*\(بوت\)\s*$/u, "").trim();
-    if (sender && sender !== bot.name) {
+    const senderNorm = norm(sender);
+    const canAddressSender =
+      Boolean(sender) &&
+      senderNorm !== norm(bot.name) &&
+      !mutedSet.has(senderNorm) &&
+      !deadSet.has(senderNorm);
+
+    if (canAddressSender) {
       if (replyToMessage.text.includes(bot.name)) {
         candidates.push(
-          `يا ${sender} ليش تحطها فيني؟ أنا بريء، اسأل ${randomOther}!`,
-          `شدعوة يا ${sender}، وش دليلك علي أصلاً؟`
+          randomSpeakable
+            ? `مالي علاقة بالعصابة يا ${sender}، يا ${randomSpeakable} وش رايك؟`
+            : `مالي علاقة بالعصابة يا ${sender}، ركز زين قبل التصويت!`,
+          randomSpeakable
+            ? `استعجلت بالحكم علي يا ${sender}، خلنا نسمع رأي ${randomSpeakable}.`
+            : `استعجلت بالحكم علي يا ${sender}، أنا مع المدينة.`
         );
       } else {
         candidates.push(
-          `كلامك مثير للاهتمام يا ${sender}، بس وش رأي ${randomOther}؟`,
-          `لحظة يا ${sender}، ليش مستعجل كذا؟ خلنا نسمع ${randomOther}.`
+          randomSpeakable
+            ? `كلامك مهم يا ${sender}، بس وش وجهة نظر ${randomSpeakable}؟`
+            : `كلامك مهم يا ${sender}، خلنا نفكر بهدوء قبل التصويت.`,
+          randomSpeakable
+            ? `لحظة يا ${sender}، نحتاج نسمع رأي ${randomSpeakable} أول.`
+            : `لحظة يا ${sender}، لا نستعجل بالحكم.`
         );
       }
     }
@@ -360,21 +402,27 @@ export function generateBotDayChatMessage(params: {
   if (room.lastNightSummary?.eliminatedPlayerName) {
     const fallen = room.lastNightSummary.eliminatedPlayerName;
     candidates.push(
-      `راحت على ${fallen} الليلة! يا ${randomOther} مين تتوقع غدر فيه؟`,
-      `ليه بابلو اختار ${fallen} بالذات؟ وش تحليلك يا ${randomOther}؟`
+      randomSpeakable
+        ? `خسارة خروج ${fallen} الليلة، يا ${randomSpeakable} مين تتوقع استهدفه؟`
+        : `خسارة خروج ${fallen} الليلة، لازم نكشف العصابة اليوم.`,
+      randomSpeakable
+        ? `ليش بابلو صفّى ${fallen} بالذات؟ عطنا تحليلك يا ${randomSpeakable}.`
+        : `تصفية ${fallen} فيها لغز، خلونا نركز بالتصويت.`
     );
   } else if (room.lastNightSummary?.doctorSaved) {
     candidates.push(...DOCTOR_SAVED_LINES);
   } else if (room.lastNightSummary?.silencedPlayerName) {
     const silenced = room.lastNightSummary.silencedPlayerName;
     candidates.push(
-      `ليه أسكتوا ${silenced} اليوم؟ يا ${randomOther} وش تتوقع؟`
+      randomSpeakable
+        ? `إسكات ${silenced} غريب، يا ${randomSpeakable} وش تفسيرك؟`
+        : `إسكات ${silenced} يخلينا نركز أكثر قبل التصويت.`
     );
   }
 
-  if (others.length > 0) {
+  if (randomSpeakable) {
     for (const tpl of SUSPECT_DAY_TEMPLATES) {
-      candidates.push(tpl.replace("{name}", randomOther));
+      candidates.push(tpl.replace("{name}", randomSpeakable));
     }
   }
 

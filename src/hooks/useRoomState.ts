@@ -796,6 +796,34 @@ export function useRoomState(
             : null;
 
         const livingPlayers = livePlayers.filter((p) => p.isAlive);
+        const deadOrEliminatedNames = Array.from(
+          new Set(
+            [
+              ...livePlayers.filter((p) => !p.isAlive).map((p) => p.name),
+              ...(liveRoom.lastNightSummary?.eliminatedPlayerName
+                ? [liveRoom.lastNightSummary.eliminatedPlayerName]
+                : []),
+            ].filter(Boolean)
+          )
+        );
+
+        const mutedPlayerNames = Array.from(
+          new Set(
+            [
+              ...(liveRoom.silencedPlayerId
+                ? [playersById.get(liveRoom.silencedPlayerId)?.name ?? ""]
+                : []),
+              ...(liveRoom.lastNightSummary?.silencedPlayerName
+                ? [liveRoom.lastNightSummary.silencedPlayerName]
+                : []),
+            ].filter(Boolean)
+          )
+        );
+
+        const lastSpeakerName = resolvedReplyTo
+          ? resolvedReplyTo.senderName.replace(/\s*\(بوت\)\s*$/u, "").trim()
+          : null;
+
         const recentMessagesPayload = dayMessages.slice(-8).map((m) => {
           const sender = m.senderId ? playersById.get(m.senderId) : undefined;
           const senderType: "human" | "bot" | "system" =
@@ -829,11 +857,14 @@ export function useRoomState(
           botName: chosenBot.name,
           botRole: botRoleAr,
           alivePlayers: livingPlayers.map((p) => p.name),
+          mutedPlayerNames,
+          deadOrEliminatedNames,
+          lastSpeakerName,
+          lastBotReplies: roundBotRepliesRef.current,
           recentMessages: recentMessagesPayload,
           lastNightSummary: nightSummaryPayload,
           replyToMessage: resolvedReplyTo,
           targetBotName: resolvedMention?.name ?? null,
-          previousBotReplies: roundBotRepliesRef.current,
           investigatedResult: latestInvestigation
             ? {
                 targetName: latestInvestigation.targetName,
@@ -843,6 +874,8 @@ export function useRoomState(
           fallbackParams: {
             bot: chosenBot,
             livingPlayers,
+            mutedPlayerNames,
+            deadOrEliminatedNames,
             room: liveRoom,
             usedMessages: usedFallbackLinesRef.current,
             replyToMessage: resolvedReplyTo,
@@ -856,7 +889,7 @@ export function useRoomState(
           );
         } else {
           console.warn(
-            `[PABLO][BotChat] bot="${chosenBot.name}" source=fallback reason=${result.reason ?? "unknown"} round=${roundTarget}`
+            `[PABLO][BotChat] bot="${chosenBot.name}" source=fallback debugReason=${result.debugReason ?? "unknown"} round=${roundTarget}`
           );
         }
 

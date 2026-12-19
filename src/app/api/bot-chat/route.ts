@@ -29,187 +29,285 @@ interface BotChatRequestBody {
   botName?: string;
   botRole?: string;
   alivePlayers?: string[];
+  mutedPlayerNames?: string[];
+  deadOrEliminatedNames?: string[];
+  lastSpeakerName?: string | null;
+  lastBotReplies?: string[];
   recentMessages?: RecentMessageInput[];
   lastNightSummary?: NightContextInput | null;
   replyToMessage?: ReplyToMessageInput | null;
   targetBotName?: string | null;
-  previousBotReplies?: string[];
   investigatedResult?: InvestigatedResultInput | string | null;
 }
 
 const GEMINI_MODEL = "gemini-2.5-flash";
-const GEMINI_TIMEOUT_MS = 7000;
+const GEMINI_TIMEOUT_MS = 8000;
 
-function pickNonRepeating(
-  candidates: string[],
-  previousReplies: string[]
-): string {
-  const prevSet = new Set(previousReplies.map((r) => r.trim()));
-  const fresh = candidates.filter((c) => !prevSet.has(c.trim()));
-  const pool = fresh.length > 0 ? fresh : candidates;
-  return pool[Math.floor(Math.random() * pool.length)] ?? candidates[0];
+function normalizeName(name: string): string {
+  return name.replace(/\s*\(بوت\)\s*$/u, "").trim().toLowerCase();
 }
 
-function cleanDisplaySender(senderName: string): string {
-  return senderName.replace(/\s*\(بوت\)\s*$/u, "").trim();
+function cleanDisplayName(name: string): string {
+  return name.replace(/\s*\(بوت\)\s*$/u, "").trim();
 }
 
 function textMentionsName(text: string, name: string): boolean {
-  const cleanName = name.trim();
-  if (!cleanName) return false;
-  return text.includes(cleanName);
+  const clean = cleanDisplayName(name);
+  if (!clean) return false;
+  return text.includes(clean);
 }
 
-function buildContextAwareFallback(params: {
+function pickNonRepeating(
+  candidates: string[],
+  lastBotReplies: string[]
+): string {
+  const usedExact = new Set(lastBotReplies.map((r) => r.trim()));
+  // Also avoid repeating the same opening 3 words
+  const usedOpenings = new Set(
+    lastBotReplies.map((r) => r.trim().split(/\s+/).slice(0, 3).join(" "))
+  );
+
+  const completelyFresh = candidates.filter((c) => {
+    const trimmed = c.trim();
+    const opening = trimmed.split(/\s+/).slice(0, 3).join(" ");
+    return !usedExact.has(trimmed) && !usedOpenings.has(opening);
+  });
+
+  if (completelyFresh.length > 0) {
+    return completelyFresh[Math.floor(Math.random() * completelyFresh.length)];
+  }
+
+  const notExact = candidates.filter((c) => !usedExact.has(c.trim()));
+  const pool = notExact.length > 0 ? notExact : candidates;
+  return pool[Math.floor(Math.random() * pool.length)] ?? candidates[0];
+}
+
+function buildSafeContextFallback(params: {
   botName: string;
   botRole: string;
   alivePlayers: string[];
+  mutedPlayerNames: string[];
+  deadOrEliminatedNames: string[];
+  lastSpeakerName: string | null;
+  lastBotReplies: string[];
   lastNightSummary?: NightContextInput | null;
   replyToMessage?: ReplyToMessageInput | null;
   targetBotName?: string | null;
-  previousBotReplies: string[];
   investigatedResult?: InvestigatedResultInput | string | null;
 }): string {
   const {
     botName,
     botRole,
     alivePlayers,
+    mutedPlayerNames,
+    deadOrEliminatedNames,
+    lastSpeakerName,
+    lastBotReplies,
     lastNightSummary,
     replyToMessage,
     targetBotName,
-    previousBotReplies,
     investigatedResult,
   } = params;
 
-  const others = alivePlayers.filter(
-    (n) => n.trim() && n.trim() !== botName.trim()
-  );
-  const randomOther =
-    others.length > 0
-      ? others[Math.floor(Math.random() * others.length)]
-      : "واحد منكم";
+  const botNorm = normalizeName(botName);
+  const mutedSet = new Set(mutedPlayerNames.map(normalizeName));
+  const deadSet = new Set(deadOrEliminatedNames.map(normalizeName));
+
+  // Players who are ALIVE, NOT self, NOT dead, and NOT muted (safe to address directly or ask to speak)
+  const speakableOthers = alivePlayers
+    .map(cleanDisplayName)
+    .filter((n) => {
+      const norm = normalizeName(n);
+      return Boolean(norm) && norm !== botNorm && !deadSet.has(norm) && !mutedSet.has(norm);
+    });
+
+  // Players who are ALIVE and NOT self and NOT dead (safe to suspect in third person, even if muted)
+  const livingOthers = alivePlayers
+    .map(cleanDisplayName)
+    .filter((n) => {
+      const norm = normalizeName(n);
+      return Boolean(norm) && norm !== botNorm && !deadSet.has(norm);
+    });
+
+  const pickSpeakable = (excludeNorm?: string): string | null => {
+    const filtered = excludeNorm
+      ? speakableOthers.filter((n) => normalizeName(n) !== excludeNorm)
+      : speakableOthers;
+    if (filtered.length === 0) return null;
+    return filtered[Math.floor(Math.random() * filtered.length)] ?? null;
+  };
 
   const replySender = replyToMessage
-    ? cleanDisplaySender(replyToMessage.senderName)
-    : null;
+    ? cleanDisplayName(replyToMessage.senderName)
+    : lastSpeakerName
+      ? cleanDisplayName(lastSpeakerName)
+      : null;
+  const replySenderNorm = replySender ? normalizeName(replySender) : "";
+  const canAddressReplySender = Boolean(
+    replySender &&
+      replySenderNorm !== botNorm &&
+      !deadSet.has(replySenderNorm) &&
+      !mutedSet.has(replySenderNorm)
+  );
 
-  // 1) Direct self-defense if the last message mentioned/accused THIS bot
+  const altSpeaker = pickSpeakable(replySenderNorm) ?? pickSpeakable();
+
+  // 1) Self-defense ONLY when the last speaker explicitly mentioned THIS bot and is alive & speakable
   if (
     replyToMessage &&
+    canAddressReplySender &&
     replySender &&
-    replySender !== botName &&
     (targetBotName === botName || textMentionsName(replyToMessage.text, botName))
   ) {
-    if (botRole === "بابلو" || botRole === "الذراع اليمين") {
-      return pickNonRepeating(
-        [
-          `يا ${replySender} ليش تحطها براسي؟ شف ${randomOther} ساكت للحين!`,
-          `شدعوة يا ${replySender}! أنا بريء، اسأل ${randomOther} وش عنده.`,
-          `لا تلف السالفة علي يا ${replySender}، كلامك نفسه يشككني فيك!`,
-        ],
-        previousBotReplies
-      );
-    }
-    return pickNonRepeating(
-      [
-        `حرام عليك يا ${replySender} أنا بريء! ليش ما تسأل ${randomOther}؟`,
-        `يا ${replySender} غلطان فيني، ركز معي وخلنا نشوف رأي ${randomOther}.`,
-        `لا تضيعون صوتكم علي يا ${replySender}، وش دليلك أصلاً؟`,
-      ],
-      previousBotReplies
-    );
+    const lines =
+      botRole === "بابلو" || botRole === "الذراع اليمين"
+        ? [
+            altSpeaker
+              ? `يا ${replySender} كلامك بعيد عن الصواب، اسأل ${altSpeaker} وش ملاحظ!`
+              : `يا ${replySender} غلطان فيني تماماً، ركز باللي حولك.`,
+            altSpeaker
+              ? `استعجلت بالحكم علي يا ${replySender}، خلنا نسمع رأي ${altSpeaker}.`
+              : `استعجلت بالحكم علي يا ${replySender}، أنا مع المدينة.`,
+          ]
+        : [
+            altSpeaker
+              ? `مالي أي علاقة بالعصابة يا ${replySender}، يا ${altSpeaker} وش رايك؟`
+              : `مالي أي علاقة بالعصابة يا ${replySender}، ركز زين قبل التصويت!`,
+            altSpeaker
+              ? `تضيعون صوتكم علي يا ${replySender}، خلونا نسمع تحليل ${altSpeaker}.`
+              : `تضيعون صوتكم علي يا ${replySender}، أنا بريء والله.`,
+          ];
+    return pickNonRepeating(lines, lastBotReplies);
   }
 
-  // 2) Detective subtle hint if they have a result
+  // 2) Detective subtle hint (strictly for living targets only!)
   if (
     botRole === "المحقق" &&
     investigatedResult &&
-    typeof investigatedResult === "object"
+    typeof investigatedResult === "object" &&
+    !deadSet.has(normalizeName(investigatedResult.targetName))
   ) {
+    const target = cleanDisplayName(investigatedResult.targetName);
     if (investigatedResult.result === "gang") {
       return pickNonRepeating(
         [
-          `يا جماعة ثقوا فيني، ${investigatedResult.targetName} عليه حركات مو مريحة أبداً!`,
-          `نصيحة لا تتركون ${investigatedResult.targetName} يمر بسلام اليوم.`,
+          `يا جماعة ثقوا بإحساسي، ${target} تصرفاته مو مريحة أبداً اليوم!`,
+          `نصيحة لا تتركون ${target} يعدّي من التصويت بسهولة.`,
         ],
-        previousBotReplies
+        lastBotReplies
       );
     }
     return pickNonRepeating(
       [
-        `أحس ${investigatedResult.targetName} ماله شغل، خلونا نسأل ${randomOther}.`,
-        `خلوا ${investigatedResult.targetName} على جنب، وش تفسيرك يا ${randomOther}؟`,
+        altSpeaker
+          ? `أرتاح لـ ${target} صراحة، بس ${altSpeaker} وش تحليلك للوضع؟`
+          : `أرتاح لـ ${target} صراحة، خلونا نبحث في غيره.`,
+        `ما أظن ${target} من العصابة، خلونا نوجه الشك لمكان ثاني.`,
       ],
-      previousBotReplies
+      lastBotReplies
     );
   }
 
-  // 3) React directly to another player's message or accusation
-  if (replyToMessage && replySender && replySender !== botName) {
-    const mentionedTarget =
-      targetBotName && targetBotName !== botName ? targetBotName : null;
+  // 3) React directly to the latest speaker without asking any muted/dead player to talk
+  if (replyToMessage && canAddressReplySender && replySender) {
+    const mentionedIsValidLiving =
+      targetBotName &&
+      normalizeName(targetBotName) !== botNorm &&
+      !deadSet.has(normalizeName(targetBotName));
+    const mentionedIsMuted =
+      targetBotName && mutedSet.has(normalizeName(targetBotName));
 
-    if (mentionedTarget) {
+    if (mentionedIsValidLiving && targetBotName) {
+      if (mentionedIsMuted) {
+        // Mentioned player is silenced — discuss ABOUT them, never ask them to speak!
+        return pickNonRepeating(
+          [
+            `صح يا ${replySender}، ${targetBotName} مُسكَت هالجولة وما يقدر يرد، تتوقع العصابة أسكتته؟`,
+            `تذكر يا ${replySender} إن ${targetBotName} ممنوع يتكلم الحين، خلنا نراقب الباقين.`,
+          ],
+          lastBotReplies
+        );
+      }
       return pickNonRepeating(
         [
-          `معك حق يا ${replySender}، يا ${mentionedTarget} دافع عن نفسك الحين!`,
-          `ما أدري يا ${replySender}، ليش متأكد من ${mentionedTarget} كذا؟`,
-          `يا ${mentionedTarget} سمعت كلام ${replySender}؟ وش ردك عليه؟`,
+          `نقطتك قوية يا ${replySender}، يا ${targetBotName} وش ردك على هالكلام؟`,
+          `ما أدري يا ${replySender}، هل فعلاً ${targetBotName} هو المشتبه الأول؟`,
         ],
-        previousBotReplies
+        lastBotReplies
       );
     }
 
     return pickNonRepeating(
       [
-        `كلامك فيه وجهة نظر يا ${replySender}، بس ${randomOther} ما سمعنا صوته!`,
-        `لحظة يا ${replySender}، ليش مستعجل؟ خلنا نسمع رأي ${randomOther} أول.`,
-        `وش قصدك يا ${replySender}؟ تقصد إن ${randomOther} ورا الموضوع؟`,
+        altSpeaker
+          ? `أتفق معك نوعاً ما يا ${replySender}، يا ${altSpeaker} وش رايك بكلامه؟`
+          : `أتفق معك نوعاً ما يا ${replySender}، الوضع يحتاج تركيز.`,
+        altSpeaker
+          ? `لحظة يا ${replySender}، خلنا نسمع وجهة نظر ${altSpeaker} قبل ما نقرر.`
+          : `لحظة يا ${replySender}، خلنا نفكر بهدوء قبل التصويت.`,
       ],
-      previousBotReplies
+      lastBotReplies
     );
   }
 
-  // 4) React to the concrete Night Summary event
+  // 4) React to concrete Night Summary events (only pulling speakable living players!)
   if (lastNightSummary?.eliminatedPlayerName) {
-    const fallen = lastNightSummary.eliminatedPlayerName;
+    const fallen = cleanDisplayName(lastNightSummary.eliminatedPlayerName);
     return pickNonRepeating(
       [
-        `راحت على ${fallen} الليلة! يا ${randomOther} مين تتوقع غدر فيه؟`,
-        `تصفية ${fallen} فيها إنّ، يا ${randomOther} وش تحليلك للوضع؟`,
-        `ليه بابلو اختار ${fallen} بالذات؟ تكلم يا ${randomOther}!`,
+        altSpeaker
+          ? `خسارة خروج ${fallen} الليلة، يا ${altSpeaker} مين تتوقع استهدفه؟`
+          : `خسارة خروج ${fallen} الليلة، لازم نكشف العصابة اليوم.`,
+        altSpeaker
+          ? `ليش بابلو صفّى ${fallen} بالذات؟ عطنا تحليلك يا ${altSpeaker}.`
+          : `تصفية ${fallen} فيها لغز، خلونا نركز بالتصويت.`,
       ],
-      previousBotReplies
+      lastBotReplies
     );
   }
 
   if (lastNightSummary?.doctorSaved) {
     return pickNonRepeating(
       [
-        `كفو يا الطبيبة أنقذت الموقف! الحين يا ${randomOther} مين شاك فيه؟`,
-        `الطبيبة خربت خطة بابلو الليلة، وش رايك يا ${randomOther}؟`,
+        altSpeaker
+          ? `كفو يا الطبيبة أنقذت الضحية! يا ${altSpeaker} مين شاك فيه الحين؟`
+          : `كفو يا الطبيبة أنقذت الضحية، الحين دورنا نكشف بابلو!`,
+        altSpeaker
+          ? `فشلت محاولة العصابة الليلة، وش قراءتك للوضع يا ${altSpeaker}؟`
+          : `فشلت محاولة العصابة الليلة، خلونا نستغل الفرصة.`,
       ],
-      previousBotReplies
+      lastBotReplies
     );
   }
 
   if (lastNightSummary?.silencedPlayerName) {
-    const silenced = lastNightSummary.silencedPlayerName;
+    const silenced = cleanDisplayName(lastNightSummary.silencedPlayerName);
     return pickNonRepeating(
       [
-        `ليش أسكتوا ${silenced} اليوم؟ يا ${randomOther} تتوقع كان قريب يكشفهم؟`,
-        `إسكات ${silenced} يخلي الشك يدور حولك يا ${randomOther}!`,
+        altSpeaker
+          ? `إسكات ${silenced} غريب، يا ${altSpeaker} تتوقع كان قريب يكشف العصابة؟`
+          : `إسكات ${silenced} يخلينا نركز أكثر على تصويت اليوم.`,
+        altSpeaker
+          ? `بما إن ${silenced} ما يقدر يتكلم، يا ${altSpeaker} وش ملاحظاتك؟`
+          : `الذراع اليمين أسكت ${silenced}، لازم ننتبه من اللي يحاول يشتتنا.`,
       ],
-      previousBotReplies
+      lastBotReplies
     );
   }
 
+  const anyLiving = livingOthers[0];
   return pickNonRepeating(
     [
-      `يا ${randomOther} ساكت من بداية الجولة، وش عندك؟`,
-      `خلونا نفتح الموضوع، يا ${randomOther} مين أكثر واحد شاك فيه؟`,
+      altSpeaker
+        ? `يا ${altSpeaker} وش تحليلك لبداية الجولة؟`
+        : anyLiving
+          ? `الوضع هادي بزيادة، خلونا نركز على تحركات الجميع قبل التصويت.`
+          : `خلونا نتعاون اليوم ونكشف العصابة قبل فوات الأوان.`,
+      altSpeaker
+        ? `مين تتوقع ورا السالفة يا ${altSpeaker}؟`
+        : `لا تستعجلون بالتصويت، خلونا نسمع كل الأحياء أول.`,
     ],
-    previousBotReplies
+    lastBotReplies
   );
 }
 
@@ -219,9 +317,15 @@ function sanitizeReply(raw: string, botName: string): string {
     .replace(/^["'«»“”`]+|["'«»“”`]+$/g, "")
     .trim();
 
-  const escapedName = botName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escapedName = cleanDisplayName(botName).replace(
+    /[.*+?^${}()|[\]\\]/g,
+    "\\$&"
+  );
   text = text
-    .replace(new RegExp(`^${escapedName}(?:\\s*\\(بوت\\))?\\s*[:：-]\\s*`, "u"), "")
+    .replace(
+      new RegExp(`^${escapedName}(?:\\s*\\(بوت\\))?\\s*[:：-]\\s*`, "u"),
+      ""
+    )
     .trim();
 
   const words = text.split(/\s+/).filter(Boolean);
@@ -234,31 +338,33 @@ function sanitizeReply(raw: string, botName: string): string {
 
 function getRoleGuidance(
   botRole: string,
+  deadSet: Set<string>,
   investigatedResult?: InvestigatedResultInput | string | null
 ): string {
   if (botRole === "بابلو" || botRole === "الذراع اليمين") {
-    return "أنت من العصابة: راوغ بذكاء، دافع عن نفسك بهدوء إن اتُّهمت، ووجّه الشك بلطف نحو لاعب حي آخر بسؤال مقنع.";
+    return "أنت من العصابة: راوغ بهدوء، دافع عن نفسك إن اتُّهمت، ووجّه الشك بلطف نحو لاعب حي غير مُسكَت.";
   }
   if (botRole === "المحقق") {
-    let invText = "لم تكشف أحداً مريباً بعد.";
+    let invText = "لم تكشف أحداً مريباً من الأحياء بعد.";
     if (typeof investigatedResult === "string" && investigatedResult.trim()) {
       invText = `نتيجة تحقيقك السري: ${investigatedResult.trim()}`;
     } else if (
       investigatedResult &&
       typeof investigatedResult === "object" &&
-      investigatedResult.targetName
+      investigatedResult.targetName &&
+      !deadSet.has(normalizeName(investigatedResult.targetName))
     ) {
       invText =
         investigatedResult.result === "gang"
-          ? `نتيجة تحقيقك السري: «${investigatedResult.targetName}» من عصابة بابلو.`
-          : `نتيجة تحقيقك السري: «${investigatedResult.targetName}» بريء.`;
+          ? `نتيجة تحقيقك السري: اللاعب الحي «${investigatedResult.targetName}» من عصابة بابلو.`
+          : `نتيجة تحقيقك السري: اللاعب الحي «${investigatedResult.targetName}» بريء.`;
     }
-    return `أنت المحقق: ${invText} لمّح بثقة أو دافع عن البريء دون التصريح بأنك المحقق.`;
+    return `أنت المحقق: ${invText} لمّح بثقة أو دافع عن البريء دون أن تصرّح مباشرة بأنك المحقق.`;
   }
   if (botRole === "المحتال") {
-    return "أنت المحتال: شارك بذكاء وغموض واسحب لاعباً معيناً للنقاش دون كشف دورك.";
+    return "أنت المحتال: شارك بغموض وذكاء واسحب لاعباً حياً متاحاً للنقاش دون كشف دورك.";
   }
-  return "أنت من أهل المدينة (طبيبة أو مواطن): تفاعل مباشرة مع كلام الآخرين، واسأل من يتكلم كثيراً أو يصمت طويلاً.";
+  return "أنت من أهل المدينة (طبيبة أو مواطن): تفاعل مباشرة مع النقاش الحالي وحاول كشف العصابة.";
 }
 
 function formatNightSummaryText(summary?: NightContextInput | null): string {
@@ -266,19 +372,90 @@ function formatNightSummaryText(summary?: NightContextInput | null): string {
   const parts: string[] = [`الليلة ${summary.round}:`];
   if (summary.eliminatedPlayerName) {
     parts.push(
-      `تمت تصفية «${summary.eliminatedPlayerName}»${
+      `تمت تصفية «${summary.eliminatedPlayerName}» وخرج من اللعبة${
         summary.eliminatedRoleAr ? ` (دوره كان: ${summary.eliminatedRoleAr})` : ""
       }.`
     );
   } else if (summary.doctorSaved) {
-    parts.push("الطبيبة أنقذت الضحية الليلة ولم يسقط أحد.");
+    parts.push("الطبيبة أنقذت الضحية الليلة ولم يخرج أحد.");
   } else {
     parts.push("مرت الليلة دون تصفية أحد.");
   }
   if (summary.silencedPlayerName) {
-    parts.push(`تم إسكات «${summary.silencedPlayerName}» لهذه الجولة.`);
+    parts.push(
+      `تم إسكات «${summary.silencedPlayerName}» لهذه الجولة (ممنوع تماماً من الكلام أو الكتابة).`
+    );
   }
   return parts.join(" ");
+}
+
+async function callGeminiOnce(params: {
+  apiKey: string;
+  systemInstruction: string;
+  userPrompt: string;
+  includeThinkingConfig: boolean;
+  signal: AbortSignal;
+}): Promise<{ ok: true; text: string } | { ok: false; status: number; detail: string }> {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
+    params.apiKey
+  )}`;
+
+  const generationConfig: Record<string, unknown> = {
+    temperature: 0.85,
+    maxOutputTokens: 256,
+  };
+  if (params.includeThinkingConfig) {
+    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  }
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal: params.signal,
+    body: JSON.stringify({
+      system_instruction: {
+        parts: [{ text: params.systemInstruction }],
+      },
+      contents: [
+        {
+          role: "user",
+          parts: [{ text: params.userPrompt }],
+        },
+      ],
+      generationConfig,
+    }),
+  });
+
+  if (!res.ok) {
+    let detail = "";
+    try {
+      const errBody = (await res.json()) as {
+        error?: { status?: string; message?: string };
+      };
+      // Extract short sanitized reason only (never includes secrets)
+      detail = errBody.error?.status || errBody.error?.message?.slice(0, 80) || "";
+    } catch {
+      detail = "";
+    }
+    return { ok: false, status: res.status, detail };
+  }
+
+  const data = (await res.json()) as {
+    candidates?: Array<{
+      finishReason?: string;
+      content?: {
+        parts?: Array<{ text?: string }>;
+      };
+    }>;
+  };
+
+  const text =
+    data.candidates?.[0]?.content?.parts
+      ?.map((p) => p.text ?? "")
+      .join(" ")
+      .trim() ?? "";
+
+  return { ok: true, text };
 }
 
 export async function POST(request: Request) {
@@ -286,24 +463,43 @@ export async function POST(request: Request) {
   try {
     body = (await request.json()) as BotChatRequestBody;
   } catch {
-    console.warn("[PABLO][/api/bot-chat] Fallback used: invalid_json");
+    console.warn("[PABLO][/api/bot-chat] Fallback -> debugReason=invalid_json");
     return NextResponse.json(
       {
-        reply: "يا جماعة ركزوا زين، مين أكثر واحد شاكّين فيه اليوم؟",
+        reply: "يا جماعة ركزوا زين، خلونا نراجع كلامنا قبل التصويت.",
         source: "fallback" as const,
-        reason: "invalid_json",
+        debugReason: "invalid_json",
       },
       { status: 200 }
     );
   }
 
-  const botName = (body.botName ?? "سعد").trim().slice(0, 30);
+  const botName = cleanDisplayName(body.botName ?? "سعد").slice(0, 30);
   const botRole = (body.botRole ?? "مواطن").trim().slice(0, 30);
+  const mutedPlayerNames = Array.isArray(body.mutedPlayerNames)
+    ? body.mutedPlayerNames
+        .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        .map(cleanDisplayName)
+        .slice(0, 16)
+    : [];
+  const deadOrEliminatedNames = Array.isArray(body.deadOrEliminatedNames)
+    ? body.deadOrEliminatedNames
+        .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        .map(cleanDisplayName)
+        .slice(0, 16)
+    : [];
+
+  const deadSet = new Set(deadOrEliminatedNames.map(normalizeName));
+  const mutedSet = new Set(mutedPlayerNames.map(normalizeName));
+
   const alivePlayers = Array.isArray(body.alivePlayers)
     ? body.alivePlayers
         .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        .map(cleanDisplayName)
+        .filter((n) => !deadSet.has(normalizeName(n)))
         .slice(0, 16)
     : [];
+
   const recentMessages = Array.isArray(body.recentMessages)
     ? body.recentMessages
         .filter(
@@ -314,37 +510,46 @@ export async function POST(request: Request) {
         )
         .slice(-8)
     : [];
-  const previousBotReplies = Array.isArray(body.previousBotReplies)
-    ? body.previousBotReplies
+
+  const lastBotReplies = Array.isArray(body.lastBotReplies)
+    ? body.lastBotReplies
         .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
         .slice(-8)
     : [];
 
+  const lastSpeakerName =
+    typeof body.lastSpeakerName === "string" && body.lastSpeakerName.trim()
+      ? cleanDisplayName(body.lastSpeakerName)
+      : null;
+
   const replyToMessage = body.replyToMessage ?? null;
   const targetBotName =
     typeof body.targetBotName === "string" && body.targetBotName.trim()
-      ? body.targetBotName.trim()
+      ? cleanDisplayName(body.targetBotName)
       : null;
 
-  const fallback = buildContextAwareFallback({
+  const fallback = buildSafeContextFallback({
     botName,
     botRole,
     alivePlayers,
+    mutedPlayerNames,
+    deadOrEliminatedNames,
+    lastSpeakerName,
+    lastBotReplies,
     lastNightSummary: body.lastNightSummary,
     replyToMessage,
     targetBotName,
-    previousBotReplies,
     investigatedResult: body.investigatedResult,
   });
 
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
-    console.warn("[PABLO][/api/bot-chat] Fallback used: missing_api_key");
+    console.warn("[PABLO][/api/bot-chat] Fallback -> debugReason=missing_key");
     return NextResponse.json(
       {
         reply: fallback,
         source: "fallback" as const,
-        reason: "missing_api_key",
+        debugReason: "missing_key",
       },
       { status: 200 }
     );
@@ -358,13 +563,31 @@ export async function POST(request: Request) {
       ? recentMessages
           .map(
             (m) =>
-              `- ${cleanDisplaySender(m.senderName)} (${senderTypeLabel(m.senderType)}): ${m.text.slice(0, 150)}`
+              `- ${cleanDisplayName(m.senderName)} (${senderTypeLabel(m.senderType)}): ${m.text.slice(0, 150)}`
           )
           .join("\n")
       : "(بداية الحوار — لا توجد رسائل لاعبين بعد)";
 
   const nightSummaryText = formatNightSummaryText(body.lastNightSummary);
-  const roleGuidance = getRoleGuidance(botRole, body.investigatedResult);
+  const roleGuidance = getRoleGuidance(botRole, deadSet, body.investigatedResult);
+
+  const speakablePlayers = alivePlayers.filter(
+    (n) => !mutedSet.has(normalizeName(n))
+  );
+
+  const systemInstruction = [
+    `أنت اللاعب «${botName}» في لعبة الاستنتاج الاجتماعي العربية «بابلو».`,
+    `دورك السري: «${botRole}». ${roleGuidance}`,
+    "",
+    "قواعد صارمة لا يجوز مخالفتها أبداً:",
+    "1. رد بجملة واحدة فقط قصيرة وطبيعية باللهجة السعودية (أقل من 15 كلمة).",
+    "2. لا تكشف دورك السري أبداً بشكل مباشر، ولا تذكر أنك بوت أو ذكاء اصطناعي.",
+    "3. اكتب الرد مباشرة بدون اسمك في البداية وبدون علامات تنصيص.",
+    "4. ممنوع منعاً باتاً أن تطلب من أي لاعب في قائمة المُسكَتين (mutedPlayerNames) أن يتكلم أو يرد أو يدافع عن نفسه؛ لأن صوته وشاته مقفلان هذه الجولة.",
+    "5. ممنوع منعاً باتاً الإشارة لأي لاعب في قائمة الخارجين/المتوفين (deadOrEliminatedNames) كأنه حي أو مخاطبته أو توقع تصويته.",
+    "6. لا تقلّد نص آخر رسالة ولا تكرر أي جملة أو افتتاحية من الردود السابقة للبوتات (lastBotReplies).",
+    "7. لا تناقض نتيجة الليلة الأخيرة (من خرج، من نجا، ومن أُسكت).",
+  ].join("\n");
 
   const isDirectlyMentioned = Boolean(
     replyToMessage &&
@@ -373,102 +596,81 @@ export async function POST(request: Request) {
 
   let interactionMandate: string;
   if (isDirectlyMentioned && replyToMessage) {
-    const accuser = cleanDisplaySender(replyToMessage.senderName);
-    interactionMandate = `مهم جداً: اللاعب «${accuser}» ذكرك بالاسم أو وجّه لك اتهاماً في آخر رسالة («${replyToMessage.text.slice(0, 100)}»). دافع عن نفسك مباشرة مخاطباً «${accuser}» بالاسم ووجّه سؤالاً أو شكاً للاعب آخر.`;
+    const accuser = cleanDisplayName(replyToMessage.senderName);
+    interactionMandate = `اللاعب «${accuser}» ذكرك في آخر رسالة («${replyToMessage.text.slice(0, 100)}»). دافع عن نفسك مباشرة مخاطباً «${accuser}» واسحب لاعباً آخر من الأحياء المتاحين للكلام فقط.`;
   } else if (replyToMessage) {
-    const lastSender = cleanDisplaySender(replyToMessage.senderName);
-    interactionMandate = `تفاعل مباشرة مع آخر رسالة من «${lastSender}» («${replyToMessage.text.slice(0, 100)}»)${
-      targetBotName ? ` والتي ذكرت «${targetBotName}»` : ""
-    }: أيّده أو عارضه بوضوح، أو اسحب لاعباً معيناً من الأحياء للنقاش بسؤال قصير مباشر.`;
+    const lastSender = cleanDisplayName(replyToMessage.senderName);
+    interactionMandate = `تفاعل مباشرة مع كلام «${lastSender}» («${replyToMessage.text.slice(0, 100)}») برأي مختلف أو مؤيد، أو اسحب لاعباً حياً متاحاً للكلام بسؤال قصير.`;
   } else {
     interactionMandate =
-      "هذه بداية نقاش النهار: علّق على حدث الليلة الأخيرة (من سقط أو نجا أو أُسكت) واسحب لاعباً معيناً من الأحياء للنقاش بسؤال قصير.";
+      "افتح نقاش النهار بالتعليق على حدث الليلة الأخيرة واسحب لاعباً حياً متاحاً للكلام بسؤال قصير.";
   }
 
-  const avoidRepeatBlock =
-    previousBotReplies.length > 0
-      ? `تجنب تماماً تكرار نفس الافتتاحيات أو العبارات المستخدمة مسبقاً:\n${previousBotReplies
+  const userPrompt = [
+    `ملخص الليلة الأخيرة: ${nightSummaryText}`,
+    `الأحياء المتاحون للكلام حالياً: ${speakablePlayers.join("، ") || "لا يوجد"}.`,
+    `اللاعبون المُسكَتون (ممنوع طلب الكلام أو الدفاع منهم): ${mutedPlayerNames.join("، ") || "لا يوجد"}.`,
+    `اللاعبون الخارجون/المتوفون (ممنوع مخاطبتهم كأحياء): ${deadOrEliminatedNames.join("، ") || "لا يوجد"}.`,
+    `آخر متحدث في الشات: ${lastSpeakerName ?? "لا يوجد"}.`,
+    `آخر رسائل الشات:\n${chatContext}`,
+    lastBotReplies.length > 0
+      ? `ردود سابقة ممنوع تكرارها أو تقليدها:\n${lastBotReplies
           .map((r) => `• ${r}`)
           .join("\n")}`
-      : "تجنب تماماً العبارات العامة المكررة مثل «والله يا جماعة أحس فيه أحد ساكت» أو الاتهامات العشوائية بدون سياق.";
-
-  const prompt = [
-    `أنت اللاعب «${botName}» في لعبة الاستنتاج الاجتماعي العربية «بابلو».`,
-    `دورك السري: «${botRole}».`,
-    `توجيه الدور: ${roleGuidance}`,
-    `ملخص الليلة الأخيرة: ${nightSummaryText}`,
-    `الأحياء حالياً: ${alivePlayers.join("، ") || "غير محدد"}.`,
-    `آخر رسائل الشات:\n${chatContext}`,
+      : "",
     "",
     `المطلوب الآن: ${interactionMandate}`,
-    avoidRepeatBlock,
-    "",
-    "قواعد صارمة:",
-    "1. جملة واحدة فقط طبيعية جداً باللهجة السعودية، أقل من 15 كلمة.",
-    "2. لا تكشف دورك السري أبداً بشكل مباشر، ولا تذكر أنك بوت أو ذكاء اصطناعي.",
-    "3. اكتب الرد مباشرة بدون اسمك في البداية وبدون علامات تنصيص.",
-  ].join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
 
   try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
-      apiKey
-    )}`;
-
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+    let result = await callGeminiOnce({
+      apiKey,
+      systemInstruction,
+      userPrompt,
+      includeThinkingConfig: true,
       signal: controller.signal,
-      body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: prompt }],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.88,
-          maxOutputTokens: 90,
-          thinkingConfig: { thinkingBudget: 0 },
-        },
-      }),
     });
 
-    if (!res.ok) {
-      const reason = `http_${res.status}`;
-      console.warn(`[PABLO][/api/bot-chat] Fallback used: ${reason}`);
+    // If Gemini returns 400 possibly due to thinkingConfig, retry cleanly once without thinkingConfig
+    if (!result.ok && result.status === 400) {
+      console.warn(
+        `[PABLO][/api/bot-chat] Gemini 400 (${result.detail}), retrying without thinkingConfig...`
+      );
+      result = await callGeminiOnce({
+        apiKey,
+        systemInstruction,
+        userPrompt,
+        includeThinkingConfig: false,
+        signal: controller.signal,
+      });
+    }
+
+    if (!result.ok) {
+      const debugReason = `gemini_${result.status}${
+        result.detail ? `:${result.detail}` : ""
+      }`;
+      console.error(`[PABLO][/api/bot-chat] Fallback -> debugReason=${debugReason}`);
       return NextResponse.json(
-        { reply: fallback, source: "fallback" as const, reason },
+        { reply: fallback, source: "fallback" as const, debugReason },
         { status: 200 }
       );
     }
 
-    const data = (await res.json()) as {
-      candidates?: Array<{
-        content?: {
-          parts?: Array<{ text?: string }>;
-        };
-      }>;
-    };
-
-    const rawText =
-      data.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text ?? "")
-        .join(" ")
-        .trim() ?? "";
-
-    const cleaned = sanitizeReply(rawText, botName);
+    const cleaned = sanitizeReply(result.text, botName);
     if (!cleaned || cleaned.length < 3) {
-      console.warn("[PABLO][/api/bot-chat] Fallback used: empty_response");
+      console.warn(
+        "[PABLO][/api/bot-chat] Fallback -> debugReason=empty_response"
+      );
       return NextResponse.json(
         {
           reply: fallback,
           source: "fallback" as const,
-          reason: "empty_response",
+          debugReason: "empty_response",
         },
         { status: 200 }
       );
@@ -482,10 +684,10 @@ export async function POST(request: Request) {
     const isAbort =
       err instanceof Error &&
       (err.name === "AbortError" || err.message.includes("abort"));
-    const reason = isAbort ? "timeout" : "network_error";
-    console.warn(`[PABLO][/api/bot-chat] Fallback used: ${reason}`);
+    const debugReason = isAbort ? "timeout" : "network_error";
+    console.error(`[PABLO][/api/bot-chat] Fallback -> debugReason=${debugReason}`);
     return NextResponse.json(
-      { reply: fallback, source: "fallback" as const, reason },
+      { reply: fallback, source: "fallback" as const, debugReason },
       { status: 200 }
     );
   } finally {
