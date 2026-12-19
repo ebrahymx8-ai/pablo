@@ -92,6 +92,10 @@ export function RoomClient() {
     remainingSeconds,
     loading,
     error,
+    phaseResolveError,
+    isResolvingPhase,
+    forceResolveNight,
+    forceResolveVoting,
   } = useRoomState(roomCode, playerId);
 
   const isInRoom = Boolean(currentPlayer);
@@ -460,6 +464,9 @@ export function RoomClient() {
             remainingSeconds={remainingSeconds}
             isHost={isHost}
             hostNightActionsCount={hostNightActionsCount}
+            isResolvingPhase={isResolvingPhase}
+            phaseResolveError={phaseResolveError}
+            onForceResolveNight={forceResolveNight}
             onSubmitAction={handleNightSubmit}
             onUpdatePabloProposal={handleUpdatePabloProposal}
           />
@@ -483,6 +490,10 @@ export function RoomClient() {
             currentPlayer={currentPlayer}
             votes={votes}
             remainingSeconds={remainingSeconds}
+            isHost={isHost}
+            isResolvingPhase={isResolvingPhase}
+            phaseResolveError={phaseResolveError}
+            onForceResolveVoting={forceResolveVoting}
             onSubmitVote={handleSubmitVote}
           />
         )}

@@ -452,15 +452,19 @@ export async function submitNightAction(
   await setDoc(doc(db, "rooms", roomCode, "nightActions", actionId), actionDoc);
 
   if (params.role === "pablo") {
-    await updatePabloProposal(
-      roomCode,
-      params.round,
-      params.playerId,
-      params.playerName,
-      params.targetId,
-      params.targetName ?? null,
-      true
-    );
+    try {
+      await updatePabloProposal(
+        roomCode,
+        params.round,
+        params.playerId,
+        params.playerName,
+        params.targetId,
+        params.targetName ?? null,
+        true
+      );
+    } catch (err) {
+      console.error("[PABLO][submitNightAction] Failed to sync gangNight proposal:", err);
+    }
   }
 }
 
@@ -571,7 +575,8 @@ export async function resolveNightPhase(
   const roomRef = doc(db, "rooms", roomCode);
   const now = Date.now();
 
-  await runTransaction(db, async (tx) => {
+  try {
+    await runTransaction(db, async (tx) => {
     const roomSnap = await tx.get(roomRef);
     if (!roomSnap.exists()) return;
     const room = roomSnap.data() as Room;
@@ -928,7 +933,14 @@ export async function resolveNightPhase(
         "alert_silence"
       );
     }
-  });
+    });
+  } catch (err) {
+    console.error(
+      `[PABLO][resolveNightPhase] Transaction failed for room ${roomCode} round ${expectedRound}:`,
+      err
+    );
+    throw err;
+  }
 }
 
 export async function transitionDiscussionToVoting(

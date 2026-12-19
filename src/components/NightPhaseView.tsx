@@ -2,9 +2,11 @@
 
 import React, { useState } from "react";
 import {
+  AlertTriangle,
   CheckCircle2,
   Clock,
   Crown,
+  FastForward,
   HeartPulse,
   MicOff,
   MoonStar,
@@ -34,6 +36,9 @@ interface NightPhaseViewProps {
   remainingSeconds: number;
   isHost: boolean;
   hostNightActionsCount: number;
+  isResolvingPhase: boolean;
+  phaseResolveError: string | null;
+  onForceResolveNight: () => Promise<void>;
   onSubmitAction: (params: {
     actionType: NightActionType;
     targetId: string | null;
@@ -56,6 +61,9 @@ export function NightPhaseView({
   remainingSeconds,
   isHost,
   hostNightActionsCount,
+  isResolvingPhase,
+  phaseResolveError,
+  onForceResolveNight,
   onSubmitAction,
   onUpdatePabloProposal,
 }: NightPhaseViewProps) {
@@ -192,6 +200,38 @@ export function NightPhaseView({
             )}
           </div>
         </div>
+
+        {/* Host-only emergency force-resolve control */}
+        {isHost && (
+          <div className="mt-3 space-y-2 border-t border-[var(--theme-primary-border)]/50 pt-3">
+            {phaseResolveError && (
+              <div className="flex items-start gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{phaseResolveError}</span>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-[var(--theme-ink-muted)]">
+                {remainingSeconds === 0 ||
+                (room.activeNightRoleCount > 0 &&
+                  hostNightActionsCount >= room.activeNightRoleCount)
+                  ? "اكتملت الأوامر أو انتهى الوقت — يمكنك الحسم فوراً إذا تأخر التزامن:"
+                  : "تحكم المضيف الطارئ:"}
+              </span>
+              <button
+                type="button"
+                disabled={isResolvingPhase}
+                onClick={() => void onForceResolveNight()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--theme-primary-border)] bg-[var(--theme-surface)] px-3.5 py-1.5 text-xs font-extrabold text-[var(--theme-primary-ink)] shadow-xs transition hover:bg-[var(--theme-primary)] hover:text-[var(--theme-on-primary)] disabled:opacity-50"
+              >
+                <FastForward className="h-3.5 w-3.5" />
+                {isResolvingPhase
+                  ? "جاري حسم الليل..."
+                  : "تجاوز الليل / حسم الجولة"}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Detective Immediate Pre-Swap Result Banner */}

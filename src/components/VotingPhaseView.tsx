@@ -1,7 +1,14 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { CheckCircle2, Clock, SkipForward, Vote } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  FastForward,
+  SkipForward,
+  Vote,
+} from "lucide-react";
 import { formatSecondsArabic } from "@/lib/gameLogic";
 import { Player, Room, VoteRecord } from "@/types/game";
 
@@ -11,6 +18,10 @@ interface VotingPhaseViewProps {
   currentPlayer: Player;
   votes: VoteRecord[];
   remainingSeconds: number;
+  isHost: boolean;
+  isResolvingPhase: boolean;
+  phaseResolveError: string | null;
+  onForceResolveVoting: () => Promise<void>;
   onSubmitVote: (targetId: string) => Promise<void>;
 }
 
@@ -20,6 +31,10 @@ export function VotingPhaseView({
   currentPlayer,
   votes,
   remainingSeconds,
+  isHost,
+  isResolvingPhase,
+  phaseResolveError,
+  onForceResolveVoting,
   onSubmitVote,
 }: VotingPhaseViewProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -110,6 +125,28 @@ export function VotingPhaseView({
             />
           </div>
         </div>
+
+        {isHost && (
+          <div className="mt-3 space-y-2 border-t border-[var(--theme-primary-border)]/50 pt-3">
+            {phaseResolveError && (
+              <div className="flex items-start gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{phaseResolveError}</span>
+              </div>
+            )}
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={isResolvingPhase}
+                onClick={() => void onForceResolveVoting()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--theme-primary-border)] bg-[var(--theme-surface)] px-3.5 py-1.5 text-xs font-extrabold text-[var(--theme-primary-ink)] shadow-xs transition hover:bg-[var(--theme-primary)] hover:text-[var(--theme-on-primary)] disabled:opacity-50"
+              >
+                <FastForward className="h-3.5 w-3.5" />
+                {isResolvingPhase ? "جاري فرز الأصوات..." : "حسم التصويت الآن"}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Ballot Card */}

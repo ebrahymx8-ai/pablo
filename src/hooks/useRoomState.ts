@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   collection,
   doc,
@@ -49,6 +49,10 @@ export interface UseRoomStateResult {
   remainingSeconds: number;
   loading: boolean;
   error: string | null;
+  phaseResolveError: string | null;
+  isResolvingPhase: boolean;
+  forceResolveNight: () => Promise<void>;
+  forceResolveVoting: () => Promise<void>;
 }
 
 export function useRoomState(
@@ -70,8 +74,16 @@ export function useRoomState(
   const [error, setError] = useState<string | null>(
     !isFirebaseConfigured ? "إعدادات Firebase غير مكتملة في البيئة." : null
   );
+  const [phaseResolveError, setPhaseResolveError] = useState<string | null>(
+    null
+  );
+  const [isResolvingPhase, setIsResolvingPhase] = useState<boolean>(false);
 
   const resolvingKeyRef = useRef<string | null>(null);
+  const phaseResolveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+  const phaseResolveInFlightRef = useRef<boolean>(false);
   const detectiveResolvedRoundRef = useRef<number>(0);
   const botNightRoundRef = useRef<number>(0);
   const botVoteRoundRef = useRef<number>(0);
@@ -372,15 +384,85 @@ export function useRoomState(
   );
 
   // 8) Host automatic phase resolution (early completion OR timer expiration)
-  const playerIdsKey = useMemo(
-    () => players.map((p) => p.id).join(","),
-    [players]
+  // Dedicated phase-change cleanup: ONLY cancels a pending resolution timer when phase/round actually changes or unmounts,
+  // NEVER when the 500ms countdown clock ticks `remainingSeconds`!
+  useEffect(() => {
+    return () => {
+      if (phaseResolveTimerRef.current) {
+        clearTimeout(phaseResolveTimerRef.current);
+        phaseResolveTimerRef.current = null;
+      }
+      resolvingKeyRef.current = null;
+    };
+  }, [isHost, roomCode, roomPhase, roomRound]);
+
+  const executePhaseResolution = useCallback(
+    async (
+      kind: "night" | "day_discussion" | "voting",
+      expectedRound: number,
+      force = false
+    ) => {
+      const key = `${kind}_${expectedRound}`;
+      if (!force && (phaseResolveInFlightRef.current || resolvingKeyRef.current === key)) {
+        return;
+      }
+      if (phaseResolveInFlightRef.current) return;
+
+      if (phaseResolveTimerRef.current) {
+        clearTimeout(phaseResolveTimerRef.current);
+        phaseResolveTimerRef.current = null;
+      }
+
+      resolvingKeyRef.current = key;
+      phaseResolveInFlightRef.current = true;
+      setIsResolvingPhase(true);
+      setPhaseResolveError(null);
+
+      try {
+        const allPlayerIds = latestPlayersRef.current.map((p) => p.id);
+        if (kind === "night") {
+          await resolveNightPhase(roomCode, expectedRound, allPlayerIds);
+        } else if (kind === "day_discussion") {
+          await transitionDiscussionToVoting(roomCode, expectedRound);
+        } else {
+          await resolveVotingPhase(roomCode, expectedRound, allPlayerIds);
+        }
+      } catch (err) {
+        console.error(
+          `[PABLO][HostPhaseResolve] Failed to resolve ${kind} (round ${expectedRound}):`,
+          err
+        );
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "حدث خطأ أثناء تحديث مرحلة الغرفة في Firestore.";
+        setPhaseResolveError(
+          `تعذر الانتقال التلقائي من المرحلة (${kind}): ${msg}`
+        );
+        resolvingKeyRef.current = null;
+      } finally {
+        phaseResolveInFlightRef.current = false;
+        setIsResolvingPhase(false);
+      }
+    },
+    [roomCode]
   );
+
+  const forceResolveNight = useCallback(async () => {
+    const liveRoom = latestRoomRef.current;
+    if (!isHost || !liveRoom || liveRoom.phase !== "night") return;
+    await executePhaseResolution("night", liveRoom.round, true);
+  }, [isHost, executePhaseResolution]);
+
+  const forceResolveVoting = useCallback(async () => {
+    const liveRoom = latestRoomRef.current;
+    if (!isHost || !liveRoom || liveRoom.phase !== "voting") return;
+    await executePhaseResolution("voting", liveRoom.round, true);
+  }, [isHost, executePhaseResolution]);
 
   useEffect(() => {
     if (!isHost || !room || players.length === 0) return;
 
-    const allPlayerIds = players.map((p) => p.id);
     const livingPlayers = players.filter((p) => p.isAlive);
 
     if (room.phase === "night") {
@@ -393,33 +475,33 @@ export function useRoomState(
 
       if (
         (allActiveSubmitted || timerExpired) &&
-        resolvingKeyRef.current !== key
+        resolvingKeyRef.current !== key &&
+        !phaseResolveInFlightRef.current
       ) {
         resolvingKeyRef.current = key;
-        const delayMs = allActiveSubmitted ? 1200 : 150;
-        const timer = setTimeout(() => {
-          void resolveNightPhase(roomCode, room.round, allPlayerIds).catch(
-            (err) => {
-              console.error("resolveNightPhase error:", err);
-              resolvingKeyRef.current = null;
-            }
-          );
+        const roundToResolve = room.round;
+        const delayMs = allActiveSubmitted && !timerExpired ? 1200 : 150;
+        phaseResolveTimerRef.current = setTimeout(() => {
+          phaseResolveTimerRef.current = null;
+          resolvingKeyRef.current = null;
+          void executePhaseResolution("night", roundToResolve);
         }, delayMs);
-        return () => clearTimeout(timer);
       }
+      return;
     }
 
     if (room.phase === "day_discussion") {
-      const key = `day_${room.round}`;
+      const key = `day_discussion_${room.round}`;
       const timerExpired =
         room.phaseEndsAt !== null && Date.now() >= room.phaseEndsAt;
-      if (timerExpired && resolvingKeyRef.current !== key) {
-        resolvingKeyRef.current = key;
-        void transitionDiscussionToVoting(roomCode, room.round).catch((err) => {
-          console.error("transitionDiscussionToVoting error:", err);
-          resolvingKeyRef.current = null;
-        });
+      if (
+        timerExpired &&
+        resolvingKeyRef.current !== key &&
+        !phaseResolveInFlightRef.current
+      ) {
+        void executePhaseResolution("day_discussion", room.round);
       }
+      return;
     }
 
     if (room.phase === "voting") {
@@ -435,30 +517,27 @@ export function useRoomState(
 
       if (
         (allLivingVoted || timerExpired) &&
-        resolvingKeyRef.current !== key
+        resolvingKeyRef.current !== key &&
+        !phaseResolveInFlightRef.current
       ) {
         resolvingKeyRef.current = key;
-        const delayMs = allLivingVoted ? 800 : 150;
-        const timer = setTimeout(() => {
-          void resolveVotingPhase(roomCode, room.round, allPlayerIds).catch(
-            (err) => {
-              console.error("resolveVotingPhase error:", err);
-              resolvingKeyRef.current = null;
-            }
-          );
+        const roundToResolve = room.round;
+        const delayMs = allLivingVoted && !timerExpired ? 800 : 150;
+        phaseResolveTimerRef.current = setTimeout(() => {
+          phaseResolveTimerRef.current = null;
+          resolvingKeyRef.current = null;
+          void executePhaseResolution("voting", roundToResolve);
         }, delayMs);
-        return () => clearTimeout(timer);
       }
     }
   }, [
     isHost,
     room,
-    roomCode,
     players,
-    playerIdsKey,
     effectiveHostNightActions.length,
     effectiveVotes,
     remainingSeconds,
+    executePhaseResolution,
   ]);
 
   // 9) Host-driven AI Bot Automation (Night actions, Day spontaneous chat, and Voting)
@@ -806,5 +885,9 @@ export function useRoomState(
     error: !isFirebaseConfigured
       ? "إعدادات Firebase غير مكتملة في البيئة."
       : error,
+    phaseResolveError,
+    isResolvingPhase,
+    forceResolveNight,
+    forceResolveVoting,
   };
 }
