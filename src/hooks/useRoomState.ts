@@ -11,8 +11,10 @@ import {
 } from "firebase/firestore";
 import { getDb, isFirebaseConfigured } from "@/lib/firebase";
 import {
+  BotReplyToPayload,
   decideBotNightAction,
   decideBotVoteTarget,
+  findMentionedPlayer,
   requestBotGeminiReply,
 } from "@/lib/botEngine";
 import {
@@ -95,12 +97,14 @@ export function useRoomState(
   const nextBotCooldownMsRef = useRef<number>(7500);
   const lastSpeakingBotIdRef = useRef<string | null>(null);
   const botReplyInFlightRef = useRef<boolean>(false);
-  const lastHandledHumanMsgIdRef = useRef<string | null>(null);
+  const lastHandledChatMsgIdRef = useRef<string | null>(null);
+  const botChainCountRef = useRef<number>(0);
   const pendingBotChatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
   const dayChatActiveRef = useRef<boolean>(false);
   const usedFallbackLinesRef = useRef<Set<string>>(new Set());
+  const roundBotRepliesRef = useRef<string[]>([]);
   const latestRoomRef = useRef<Room | null>(null);
   const latestPlayersRef = useRef<Player[]>([]);
   const latestMessagesRef = useRef<ChatMessage[]>([]);
@@ -649,9 +653,18 @@ export function useRoomState(
   }, [isHost, roomCode, roomPhase, roomRound]);
 
   // 10) Host-driven Gemini AI Bot Chat during Day Discussion ONLY
-  // Trigger helper shared between opening remark & reactive human-chat watcher.
+  // Passes rich context (last 8 messages with senderType, lastNightSummary, replyToMessage,
+  // targetBotName, alivePlayers, secret role & Detective result), enforces 6-10s cooldown,
+  // prioritizes defending if a bot is mentioned by name, and logs Gemini vs fallback source.
   const scheduleGeminiBotReplyRef = useRef<
-    ((roundTarget: number, delayMs: number) => void) | null
+    (
+      roundTarget: number,
+      delayMs: number,
+      triggerContext?: {
+        replyToMessage: BotReplyToPayload | null;
+        mentionedPlayer: Player | null;
+      }
+    ) => void
   >(null);
 
   useEffect(() => {
@@ -666,8 +679,16 @@ export function useRoomState(
     }
 
     dayChatActiveRef.current = true;
+    roundBotRepliesRef.current = [];
+    botChainCountRef.current = 0;
 
-    const runGeminiBotReply = async (roundTarget: number) => {
+    const runGeminiBotReply = async (
+      roundTarget: number,
+      triggerContext?: {
+        replyToMessage: BotReplyToPayload | null;
+        mentionedPlayer: Player | null;
+      }
+    ) => {
       if (!dayChatActiveRef.current || botReplyInFlightRef.current) return;
       const liveRoom = latestRoomRef.current;
       const livePlayers = latestPlayersRef.current;
@@ -693,14 +714,58 @@ export function useRoomState(
       );
       if (eligibleBots.length === 0) return;
 
-      // Avoid the same bot replying twice in a row when other bots are available
-      const nonRepeating =
-        eligibleBots.length > 1 && lastSpeakingBotIdRef.current
-          ? eligibleBots.filter((b) => b.id !== lastSpeakingBotIdRef.current)
-          : eligibleBots;
-      const chosenBot =
-        nonRepeating[Math.floor(Math.random() * nonRepeating.length)] ??
-        eligibleBots[0];
+      // Determine latest chat message context (if not explicitly provided)
+      const playersById = new Map(livePlayers.map((p) => [p.id, p]));
+      const dayMessages = latestMessagesRef.current.filter(
+        (m) => m.createdAt >= liveRoom.phaseStartedAt - 1500
+      );
+      const lastChatMsg = [...dayMessages]
+        .reverse()
+        .find((m) => m.type === "chat" && m.senderId !== null);
+
+      const resolvedReplyTo: BotReplyToPayload | null =
+        triggerContext?.replyToMessage ??
+        (lastChatMsg
+          ? {
+              senderName: lastChatMsg.senderName,
+              senderType: playersById.get(lastChatMsg.senderId ?? "")?.isBot
+                ? "bot"
+                : "human",
+              text: lastChatMsg.text,
+            }
+          : null);
+
+      const resolvedMention =
+        triggerContext?.mentionedPlayer ??
+        (lastChatMsg
+          ? findMentionedPlayer(
+              lastChatMsg.text,
+              livePlayers,
+              lastChatMsg.senderId
+            )
+          : null);
+
+      // Priority: if a living non-silenced bot was explicitly mentioned/accused in the last message
+      // (and did not speak last, unless they're the only eligible bot), let THAT bot defend itself!
+      let chosenBot: Player | undefined;
+      if (
+        resolvedMention &&
+        resolvedMention.isBot &&
+        eligibleBots.some((b) => b.id === resolvedMention.id) &&
+        (resolvedMention.id !== lastSpeakingBotIdRef.current ||
+          eligibleBots.length === 1)
+      ) {
+        chosenBot = resolvedMention;
+      } else {
+        const nonRepeating =
+          eligibleBots.length > 1 && lastSpeakingBotIdRef.current
+            ? eligibleBots.filter((b) => b.id !== lastSpeakingBotIdRef.current)
+            : eligibleBots;
+        chosenBot =
+          nonRepeating[Math.floor(Math.random() * nonRepeating.length)] ??
+          eligibleBots[0];
+      }
+
       if (!chosenBot) return;
 
       botReplyInFlightRef.current = true;
@@ -731,19 +796,44 @@ export function useRoomState(
             : null;
 
         const livingPlayers = livePlayers.filter((p) => p.isAlive);
-        const dayRecentMessages = latestMessagesRef.current
-          .filter((m) => m.createdAt >= liveRoom.phaseStartedAt - 1500)
-          .slice(-8)
-          .map((m) => ({
+        const recentMessagesPayload = dayMessages.slice(-8).map((m) => {
+          const sender = m.senderId ? playersById.get(m.senderId) : undefined;
+          const senderType: "human" | "bot" | "system" =
+            m.type !== "chat" || !m.senderId
+              ? "system"
+              : sender?.isBot
+                ? "bot"
+                : "human";
+          return {
             senderName: m.senderName,
+            senderType,
             text: m.text,
-          }));
+          };
+        });
 
-        const reply = await requestBotGeminiReply({
+        const nightSummaryPayload = liveRoom.lastNightSummary
+          ? {
+              round: liveRoom.lastNightSummary.round,
+              eliminatedPlayerName:
+                liveRoom.lastNightSummary.eliminatedPlayerName,
+              eliminatedRoleAr: liveRoom.lastNightSummary.eliminatedRole
+                ? ROLE_DEFINITIONS[liveRoom.lastNightSummary.eliminatedRole]
+                    .nameAr
+                : null,
+              doctorSaved: liveRoom.lastNightSummary.doctorSaved,
+              silencedPlayerName: liveRoom.lastNightSummary.silencedPlayerName,
+            }
+          : null;
+
+        const result = await requestBotGeminiReply({
           botName: chosenBot.name,
           botRole: botRoleAr,
           alivePlayers: livingPlayers.map((p) => p.name),
-          recentMessages: dayRecentMessages,
+          recentMessages: recentMessagesPayload,
+          lastNightSummary: nightSummaryPayload,
+          replyToMessage: resolvedReplyTo,
+          targetBotName: resolvedMention?.name ?? null,
+          previousBotReplies: roundBotRepliesRef.current,
           investigatedResult: latestInvestigation
             ? {
                 targetName: latestInvestigation.targetName,
@@ -755,10 +845,22 @@ export function useRoomState(
             livingPlayers,
             room: liveRoom,
             usedMessages: usedFallbackLinesRef.current,
+            replyToMessage: resolvedReplyTo,
           },
         });
 
-        if (!dayChatActiveRef.current || !reply) return;
+        // Diagnostic console logging for Host (never exposed inside player chat text)
+        if (result.source === "gemini") {
+          console.info(
+            `[PABLO][BotChat] bot="${chosenBot.name}" source=gemini round=${roundTarget}`
+          );
+        } else {
+          console.warn(
+            `[PABLO][BotChat] bot="${chosenBot.name}" source=fallback reason=${result.reason ?? "unknown"} round=${roundTarget}`
+          );
+        }
+
+        if (!dayChatActiveRef.current || !result.reply) return;
 
         const postRoom = latestRoomRef.current;
         const postBot = latestPlayersRef.current.find(
@@ -775,31 +877,42 @@ export function useRoomState(
           return;
         }
 
-        usedFallbackLinesRef.current.add(reply);
+        usedFallbackLinesRef.current.add(result.reply);
+        roundBotRepliesRef.current = [
+          ...roundBotRepliesRef.current.slice(-7),
+          result.reply,
+        ];
         lastSpeakingBotIdRef.current = chosenBot.id;
         lastBotReplyAtRef.current = Date.now();
         // Random cooldown between 6 and 10 seconds
         nextBotCooldownMsRef.current = 6000 + Math.floor(Math.random() * 4001);
 
-        await sendBotChatMessage(roomCode, postRoom, postBot, reply);
+        await sendBotChatMessage(roomCode, postRoom, postBot, result.reply);
       } catch (err) {
-        console.error("Gemini bot chat error:", err);
+        console.error("[PABLO][BotChat] Unexpected error:", err);
       } finally {
         botReplyInFlightRef.current = false;
       }
     };
 
-    const schedule = (roundTarget: number, delayMs: number) => {
+    const schedule = (
+      roundTarget: number,
+      delayMs: number,
+      triggerContext?: {
+        replyToMessage: BotReplyToPayload | null;
+        mentionedPlayer: Player | null;
+      }
+    ) => {
       if (pendingBotChatTimerRef.current) return;
       pendingBotChatTimerRef.current = setTimeout(() => {
         pendingBotChatTimerRef.current = null;
-        void runGeminiBotReply(roundTarget);
+        void runGeminiBotReply(roundTarget, triggerContext);
       }, delayMs);
     };
 
     scheduleGeminiBotReplyRef.current = schedule;
 
-    // 10a) Opening spontaneous remark a few seconds after Day Discussion starts
+    // 10a) Opening remark referencing the latest night result a few seconds after Day starts
     const openDelay = 3000 + Math.floor(Math.random() * 1500);
     schedule(roomRound, openDelay);
 
@@ -813,41 +926,72 @@ export function useRoomState(
     };
   }, [isHost, roomCode, roomPhase, roomRound]);
 
-  // 10b) Reactive Gemini bot reply whenever a real (non-bot) player posts during Day Discussion
+  // 10b) Reactive Gemini bot reply to real player messages AND natural 1-step bot-to-bot banter
   useEffect(() => {
     if (!isHost || roomPhase !== "day_discussion" || roomRound <= 0) return;
     const latestRoom = latestRoomRef.current;
     if (!latestRoom) return;
 
-    const humanPlayerIds = new Set(
-      latestPlayersRef.current.filter((p) => !p.isBot).map((p) => p.id)
-    );
-    const latestHumanMsg = [...messages]
+    const livePlayers = latestPlayersRef.current;
+    const playersById = new Map(livePlayers.map((p) => [p.id, p]));
+
+    const latestChatMsg = [...messages]
       .reverse()
       .find(
         (m) =>
           m.type === "chat" &&
           m.senderId !== null &&
-          humanPlayerIds.has(m.senderId) &&
           m.createdAt >= latestRoom.phaseStartedAt
       );
 
     if (
-      latestHumanMsg &&
-      latestHumanMsg.id !== lastHandledHumanMsgIdRef.current
+      !latestChatMsg ||
+      latestChatMsg.id === lastHandledChatMsgIdRef.current
     ) {
-      lastHandledHumanMsgIdRef.current = latestHumanMsg.id;
-      const now = Date.now();
-      const cooldownRemaining =
-        lastBotReplyAtRef.current > 0
-          ? Math.max(
-              0,
-              nextBotCooldownMsRef.current - (now - lastBotReplyAtRef.current)
-            )
-          : 0;
-      const naturalDelay = Math.max(1500, cooldownRemaining + 400);
-      scheduleGeminiBotReplyRef.current?.(roomRound, naturalDelay);
+      return;
     }
+
+    lastHandledChatMsgIdRef.current = latestChatMsg.id;
+
+    const sender = playersById.get(latestChatMsg.senderId ?? "");
+    const senderIsBot = Boolean(sender?.isBot);
+    const mentionedPlayer = findMentionedPlayer(
+      latestChatMsg.text,
+      livePlayers,
+      latestChatMsg.senderId
+    );
+
+    if (!senderIsBot) {
+      // A real player spoke: reset bot-to-bot chain counter and reply promptly (respecting 6-10s cooldown)
+      botChainCountRef.current = 0;
+    } else {
+      // A bot spoke: allow at most 1 follow-up bounce from another bot (especially if it mentioned/accused a bot)
+      if (botChainCountRef.current >= 1) {
+        return;
+      }
+      botChainCountRef.current += 1;
+    }
+
+    const now = Date.now();
+    const cooldownRemaining =
+      lastBotReplyAtRef.current > 0
+        ? Math.max(
+            0,
+            nextBotCooldownMsRef.current - (now - lastBotReplyAtRef.current)
+          )
+        : 0;
+
+    const baseDelay = senderIsBot ? 6500 : 1600;
+    const naturalDelay = Math.max(baseDelay, cooldownRemaining + 400);
+
+    scheduleGeminiBotReplyRef.current?.(roomRound, naturalDelay, {
+      replyToMessage: {
+        senderName: latestChatMsg.senderName,
+        senderType: senderIsBot ? "bot" : "human",
+        text: latestChatMsg.text,
+      },
+      mentionedPlayer,
+    });
   }, [isHost, roomPhase, roomRound, messages]);
 
   // Reset bot automation round guards when returning to lobby
@@ -858,7 +1002,9 @@ export function useRoomState(
       dayAssignmentsCacheRef.current = null;
       lastBotReplyAtRef.current = 0;
       lastSpeakingBotIdRef.current = null;
-      lastHandledHumanMsgIdRef.current = null;
+      lastHandledChatMsgIdRef.current = null;
+      botChainCountRef.current = 0;
+      roundBotRepliesRef.current = [];
       usedFallbackLinesRef.current.clear();
       resolvingKeyRef.current = null;
       detectiveResolvedRoundRef.current = 0;

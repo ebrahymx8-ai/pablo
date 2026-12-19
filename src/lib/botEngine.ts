@@ -205,11 +205,65 @@ const DOCTOR_SAVED_LINES = [
   "الطبيبة أسطورية والله! بس العصابة لسه بيننا.",
 ];
 
+export interface BotRecentMessagePayload {
+  senderName: string;
+  senderType: "human" | "bot" | "system";
+  text: string;
+}
+
+export interface BotNightSummaryPayload {
+  round: number;
+  eliminatedPlayerName: string | null;
+  eliminatedRoleAr: string | null;
+  doctorSaved: boolean;
+  silencedPlayerName: string | null;
+}
+
+export interface BotReplyToPayload {
+  senderName: string;
+  senderType: "human" | "bot";
+  text: string;
+}
+
+export interface BotGeminiReplyResult {
+  reply: string;
+  source: "gemini" | "fallback";
+  reason?: string;
+}
+
+/**
+ * Finds the first living player whose display name appears in `text`.
+ */
+export function findMentionedPlayer(
+  text: string,
+  players: Player[],
+  excludePlayerId?: string | null
+): Player | null {
+  const cleanText = text.trim();
+  if (!cleanText) return null;
+  // Sort by name length descending so longer names match before shorter substrings
+  const sorted = [...players]
+    .filter((p) => p.isAlive && p.id !== excludePlayerId)
+    .sort((a, b) => b.name.trim().length - a.name.trim().length);
+
+  for (const candidate of sorted) {
+    const cleanName = candidate.name.trim();
+    if (cleanName.length >= 2 && cleanText.includes(cleanName)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 export async function requestBotGeminiReply(params: {
   botName: string;
   botRole: string;
   alivePlayers: string[];
-  recentMessages: Array<{ senderName: string; text: string }>;
+  recentMessages: BotRecentMessagePayload[];
+  lastNightSummary: BotNightSummaryPayload | null;
+  replyToMessage: BotReplyToPayload | null;
+  targetBotName: string | null;
+  previousBotReplies: string[];
   investigatedResult?: {
     targetName: string;
     result: "gang" | "innocent";
@@ -219,8 +273,9 @@ export async function requestBotGeminiReply(params: {
     livingPlayers: Player[];
     room: Room;
     usedMessages: Set<string>;
+    replyToMessage?: BotReplyToPayload | null;
   };
-}): Promise<string> {
+}): Promise<BotGeminiReplyResult> {
   try {
     const res = await fetch("/api/bot-chat", {
       method: "POST",
@@ -230,44 +285,96 @@ export async function requestBotGeminiReply(params: {
         botRole: params.botRole,
         alivePlayers: params.alivePlayers,
         recentMessages: params.recentMessages.slice(-8),
+        lastNightSummary: params.lastNightSummary,
+        replyToMessage: params.replyToMessage,
+        targetBotName: params.targetBotName,
+        previousBotReplies: params.previousBotReplies.slice(-8),
         investigatedResult: params.investigatedResult ?? null,
       }),
     });
     if (res.ok) {
-      const data = (await res.json()) as { reply?: string };
+      const data = (await res.json()) as {
+        reply?: string;
+        source?: "gemini" | "fallback";
+        reason?: string;
+      };
       if (typeof data.reply === "string" && data.reply.trim().length > 0) {
-        return data.reply.trim();
+        return {
+          reply: data.reply.trim(),
+          source: data.source === "gemini" ? "gemini" : "fallback",
+          reason: data.reason,
+        };
       }
+      return {
+        reply: generateBotDayChatMessage(params.fallbackParams),
+        source: "fallback",
+        reason: "client_empty_payload",
+      };
     }
+    return {
+      reply: generateBotDayChatMessage(params.fallbackParams),
+      source: "fallback",
+      reason: `client_http_${res.status}`,
+    };
   } catch {
-    // Fall back to local Arabic reply if network/API fails
+    return {
+      reply: generateBotDayChatMessage(params.fallbackParams),
+      source: "fallback",
+      reason: "client_fetch_error",
+    };
   }
-  return generateBotDayChatMessage(params.fallbackParams);
 }
 
 /**
- * Generates a short, natural Arabic discussion chat message for a living, non-silenced bot.
+ * Generates a short, context-aware Saudi Arabic discussion message when API is unreachable.
  */
 export function generateBotDayChatMessage(params: {
   bot: Player;
   livingPlayers: Player[];
   room: Room;
   usedMessages: Set<string>;
+  replyToMessage?: BotReplyToPayload | null;
 }): string {
-  const { bot, livingPlayers, room, usedMessages } = params;
+  const { bot, livingPlayers, room, usedMessages, replyToMessage } = params;
   const others = livingPlayers.filter((p) => p.id !== bot.id);
+  const randomOther = pickRandom(others)?.name ?? "واحد منكم";
   const candidates: string[] = [];
 
-  if (room.lastNightSummary?.doctorSaved) {
-    candidates.push(...DOCTOR_SAVED_LINES);
+  if (replyToMessage) {
+    const sender = replyToMessage.senderName.replace(/\s*\(بوت\)\s*$/u, "").trim();
+    if (sender && sender !== bot.name) {
+      if (replyToMessage.text.includes(bot.name)) {
+        candidates.push(
+          `يا ${sender} ليش تحطها فيني؟ أنا بريء، اسأل ${randomOther}!`,
+          `شدعوة يا ${sender}، وش دليلك علي أصلاً؟`
+        );
+      } else {
+        candidates.push(
+          `كلامك مثير للاهتمام يا ${sender}، بس وش رأي ${randomOther}؟`,
+          `لحظة يا ${sender}، ليش مستعجل كذا؟ خلنا نسمع ${randomOther}.`
+        );
+      }
+    }
   }
 
-  if (others.length > 0 && Math.random() < 0.55) {
-    const suspect = pickRandom(others);
-    if (suspect) {
-      for (const tpl of SUSPECT_DAY_TEMPLATES) {
-        candidates.push(tpl.replace("{name}", suspect.name));
-      }
+  if (room.lastNightSummary?.eliminatedPlayerName) {
+    const fallen = room.lastNightSummary.eliminatedPlayerName;
+    candidates.push(
+      `راحت على ${fallen} الليلة! يا ${randomOther} مين تتوقع غدر فيه؟`,
+      `ليه بابلو اختار ${fallen} بالذات؟ وش تحليلك يا ${randomOther}؟`
+    );
+  } else if (room.lastNightSummary?.doctorSaved) {
+    candidates.push(...DOCTOR_SAVED_LINES);
+  } else if (room.lastNightSummary?.silencedPlayerName) {
+    const silenced = room.lastNightSummary.silencedPlayerName;
+    candidates.push(
+      `ليه أسكتوا ${silenced} اليوم؟ يا ${randomOther} وش تتوقع؟`
+    );
+  }
+
+  if (others.length > 0) {
+    for (const tpl of SUSPECT_DAY_TEMPLATES) {
+      candidates.push(tpl.replace("{name}", randomOther));
     }
   }
 
