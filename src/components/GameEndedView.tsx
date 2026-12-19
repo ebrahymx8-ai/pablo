@@ -1,0 +1,133 @@
+"use client";
+
+import React, { useState } from "react";
+import { Crown, RotateCcw, ShieldCheck, Skull, Trophy } from "lucide-react";
+import { RoleIcon } from "@/components/RoleGuideModal";
+import { ROLE_DEFINITIONS } from "@/lib/roles";
+import { Player, Room } from "@/types/game";
+
+interface GameEndedViewProps {
+  room: Room;
+  players: Player[];
+  isHost: boolean;
+  onPlayAgain: () => Promise<void>;
+}
+
+export function GameEndedView({
+  room,
+  players,
+  isHost,
+  onPlayAgain,
+}: GameEndedViewProps) {
+  const [resetting, setResetting] = useState(false);
+  const isGangWin = room.winner === "gang";
+
+  const handleReset = async () => {
+    if (resetting) return;
+    setResetting(true);
+    try {
+      await onPlayAgain();
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Winner Hero Card */}
+      <div
+        className={`rounded-3xl border p-6 text-center shadow-2xl ${
+          isGangWin
+            ? "border-[#B91C1C]/70 bg-gradient-to-b from-[#331015] via-[#1B1216] to-[#131A22]"
+            : "border-[#C9A24B]/70 bg-gradient-to-b from-[#2E2514] via-[#191E26] to-[#131A22]"
+        }`}
+      >
+        <div
+          className={`mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border ${
+            isGangWin
+              ? "border-[#B91C1C] bg-[#8B1E24]/40 text-[#FCA5A5]"
+              : "border-[#C9A24B] bg-[#C9A24B]/25 text-[#F3D993]"
+          }`}
+        >
+          {isGangWin ? (
+            <Crown className="h-9 w-9" />
+          ) : (
+            <Trophy className="h-9 w-9" />
+          )}
+        </div>
+
+        <h2
+          className={`text-2xl font-black sm:text-3xl ${
+            isGangWin ? "text-[#FECACA]" : "text-[#F3D993]"
+          }`}
+        >
+          {isGangWin ? "انتصرت عصابة بابلو!" : "انتصر أهل المدينة!"}
+        </h2>
+        <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[#F4EFE6]/85">
+          {room.winReason}
+        </p>
+
+        {isHost && (
+          <div className="mt-5">
+            <button
+              type="button"
+              disabled={resetting}
+              onClick={handleReset}
+              className="inline-flex items-center gap-2 rounded-2xl bg-[#C9A24B] px-6 py-3 text-sm font-black text-[#0E1318] shadow-lg transition hover:bg-[#E6C775] disabled:opacity-50"
+            >
+              <RotateCcw className="h-4 w-4" />
+              {resetting ? "جاري العودة للوبي..." : "جولة جديدة (العودة للوبي)"}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Full Role Reveal Table */}
+      <div className="pablo-card rounded-3xl p-5">
+        <h3 className="mb-3 flex items-center gap-2 text-base font-extrabold text-[#E6C775]">
+          <ShieldCheck className="h-5 w-5" />
+          كشف جميع الأدوار النهائية
+        </h3>
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          {players.map((p) => {
+            const roleId = room.revealedRoles[p.id] ?? "citizen";
+            const def = ROLE_DEFINITIONS[roleId];
+            return (
+              <div
+                key={p.id}
+                className={`flex items-center justify-between gap-3 rounded-2xl border bg-[#131A22] px-4 py-3 ${def.borderAccentClass}`}
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${def.badgeColorClass}`}
+                  >
+                    <RoleIcon role={roleId} className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-extrabold text-[#F4EFE6]">
+                        {p.name}
+                      </span>
+                      {!p.isAlive && (
+                        <Skull className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+                      )}
+                    </div>
+                    <span className="text-[11px] text-[#F4EFE6]/60">
+                      {p.isAlive ? "نجا حتى النهاية" : "أُقصي أثناء المباراة"}
+                    </span>
+                  </div>
+                </div>
+
+                <span
+                  className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-extrabold ${def.badgeColorClass}`}
+                >
+                  {def.nameAr}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

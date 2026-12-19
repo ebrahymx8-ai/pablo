@@ -1,26 +1,91 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --pablo-bg: #0e1318;
+  --pablo-bg-deep: #131a22;
+  --pablo-surface: #17202a;
+  --pablo-surface-elevated: #1d2834;
+  --pablo-cream: #f4efe6;
+  --pablo-crimson: #8b1e24;
+  --pablo-crimson-bright: #b91c1c;
+  --pablo-gold: #c9a24b;
+  --pablo-gold-light: #e6c775;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-background: var(--pablo-bg);
+  --color-foreground: var(--pablo-cream);
+  --font-sans: var(--font-cairo), "Cairo", system-ui, -apple-system, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+html,
+body {
+  background-color: #0e1318;
+  color: #f4efe6;
+  font-family: var(--font-cairo), "Cairo", system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+}
+
+/* Retro-luxury cartel atmospheric backdrop */
+.pablo-backdrop {
+  background-color: #0e1318;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -15%, rgba(139, 30, 36, 0.24), transparent 70%),
+    radial-gradient(ellipse 60% 45% at 15% 15%, rgba(201, 162, 75, 0.12), transparent 65%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(244, 239, 230, 0.014) 0px,
+      rgba(244, 239, 230, 0.014) 1px,
+      transparent 1px,
+      transparent 28px
+    );
+}
+
+.pablo-card {
+  background: linear-gradient(160deg, rgba(25, 34, 45, 0.94), rgba(16, 23, 30, 0.96));
+  border: 1px solid rgba(201, 162, 75, 0.2);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+}
+
+.pablo-gold-divider {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(201, 162, 75, 0.55),
+    transparent
+  );
+}
+
+@keyframes speakingPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px rgba(201, 162, 75, 0.85), 0 0 18px rgba(201, 162, 75, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.95), 0 0 24px rgba(45, 212, 191, 0.5);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.speaking-ring {
+  animation: speakingPulse 1.1s ease-in-out infinite;
+}
+
+/* Custom sleek dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0e1318;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(201, 162, 75, 0.35);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(201, 162, 75, 0.6);
 }

@@ -1,36 +1,58 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# بابلو (PABLO) — لعبة الاستنتاج الاجتماعي العربية المباشرة
 
-## Getting Started
+تطبيق ويب عربي (RTL) مصمم أولاً للجوال (Mobile-First) للعبة الاستنتاج الاجتماعي **«بابلو» (PABLO)**، مبني بـ **Next.js (App Router)** و**TypeScript** و**Tailwind CSS** و**Firebase Firestore**، مع مكالمات **صوت وفيديو جماعية (WebRTC Mesh)** وشات مباشر متزامن سحابياً وقفل صارم للمايك والشات حسب المرحلة وحالة الإسكات.
 
-First, run the development server:
+---
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## المميزات الأساسية
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **تصميم عربي RTL بهوية «بابلو» الفاخرة:** ألوان داكنة (`#0E1318` / `#131A22`) مع نص كريمي (`#F4EFE6`) ولمسات قرمزية (`#8B1E24` / `#B91C1C`) وذهبية مطفأة (`#C9A24B`) وتيل للنهار وزمردي للطبيبة، مع خط `Cairo` وتهيئة PWA كاملة.
+- **دليل الأدوار والتعليمات:** متاح مباشرة في الصفحة الرئيسية وفي نافذة سريعة داخل الغرفة.
+- **بطاقة الدور السري (اضغط للكشف / الإخفاء):** تخفي دور اللاعب افتراضياً لحماية الخصوصية، وتعرض دائماً شرحاً واضحاً ومختصراً لقدرة الدور عند الكشف.
+- **الأدوار الستة الكاملة:**
+  1. **بابلو (Pablo):** يصفّي لاعباً كل ليلة، مع دعم وضع **اثنين بابلو (Double Pablo)** والتنسيق الليلي المباشر بينهما.
+  2. **الذراع اليمين (Right Hand):** يُسكت لاعباً في حوار النهار القادم (دون تكرار ليلتين متتاليتين)، ويترقى تلقائياً ليصبح بابلو إذا أُقصي جميع قادة بابلو.
+  3. **الطبيبة (Doctor):** تحمي لاعباً كل ليلة، ويمكنها حماية نفسها مرة واحدة فقط في المباراة.
+  4. **المحقق (Detective):** يفحص لاعباً كل ليلة ويعرف فوراً إن كان من «عصابة بابلو» أو «بريئاً» (يُحسم التحقيق قبل أي تبديل يجريه المحتال لضمان الحتمية).
+  5. **المحتال (Con Artist):** دور اختياري يبدّل دوره مع لاعب آخر أو يبدّل الأدوار بين لاعبين آخرين بصمت تام في نهاية الليل عبر معاملة Firestore ذرية (`runTransaction`).
+  6. **المواطن (Citizen):** يشارك في الحوار والتصويت لكشف العصابة.
+- **تزامن سحابي كامل عبر Firestore:** إنشاء/انضمام بكود الغرفة (حد أدنى 6 لاعبين)، إعدادات مضيف قابلة للتخصيص (مؤقت الحوار، تفعيل/تعطيل الأدوار، وضع اثنين بابلو، كشف دور المُقصى)، وحفظ جلسة اللاعب في `localStorage` لعدم الخروج عند تحديث الصفحة.
+- **مكالمات صوت وفيديو (WebRTC Mesh) وشات مباشر بقيود صارمة:**
+  - اللوبي ونهاية المباراة: المايك والشات مفتوحان للجميع.
+  - حوار النهار فقط: المايك والشات مفتوحان للأحياء **ما عدا اللاعب المُسكَت**.
+  - الليل والتصويت: كتم إجباري لجميع المايكات وقفل الشات تلقائياً.
+  - المُقصَون: وضع المشاهدة فقط (كتم وقفل شات).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## التشغيل والإعداد (Firebase Setup)
 
-## Learn More
+1. ثبّت الحزم:
+   ```bash
+   npm install
+   ```
+2. انسخ ملف المتغيرات النموذجي وأضف مفاتيح مشروع Firebase الخاص بك:
+   ```bash
+   cp .env.local.example .env.local
+   ```
+3. في لوحة تحكم **Firebase Console**:
+   - فعّل **Cloud Firestore**.
+   - فعّل **Anonymous Authentication** (من Authentication → Sign-in method → Anonymous) لدعم قواعد الأمان الصارمة في `firestore.rules`.
+   - انشر ملف قواعد الأمان المرفق [`firestore.rules`](./firestore.rules) في مشروعك.
+4. شغّل بيئة التطوير:
+   ```bash
+   npm run dev
+   ```
 
-To learn more about Next.js, take a look at the following resources:
+---
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## ترتيب حسم الليل الحتمي (Atomic Night Resolution Order)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+تُنفذ جميع أوامر الليل داخل معاملة Firestore ذرية (`runTransaction`) بالترتيب التالي:
+1. **المحقق:** فحص الانتماء على الدور الحقيقي قبل أي تبديل (`gang` أو `innocent`).
+2. **الطبيبة:** تسجيل حماية الهدف (مع فرض حد حماية النفس مرة واحدة فقط).
+3. **بابلو (أو اثنين بابلو):** تصفية الهدف ما لم تحمه الطبيبة.
+4. **الذراع اليمين:** إسكات الهدف للجولة القادمة (إذا صفّى بابلو نفس الهدف ولم تنقذه الطبيبة يضيع الإسكات).
+5. **المحتال:** تطبيق تبديل الأدوار بصمت تام في نهاية الليل (إذا نجا المحتال).
+6. **ترقية الذراع اليمين:** إذا أُقصي جميع قادة بابلو وبقي الذراع اليمين حياً يترقى تلقائياً إلى بابلو.
+7. **فحص شروط الفوز** والانتقال إلى حوار النهار أو شاشة الفوز.

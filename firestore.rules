@@ -1,0 +1,128 @@
+rules_version = '2';
+
+// Starter Firestore Security Rules for "بابلو" (PABLO)
+// -----------------------------------------------------------------------------
+// IMPORTANT:
+// 1. Enable Anonymous Authentication in Firebase Console (Authentication -> Sign-in method -> Anonymous)
+//    so every player automatically receives a verified `request.auth.uid` used as their `playerId`.
+// 2. Secret role documents live under `rooms/{roomCode}/assignments/{playerId}`.
+//    Players can ONLY read their own assignment document.
+// 3. In the client-hosted mode included in this repo, the Room Host orchestrates atomic
+//    phase transitions (`runTransaction`) and Detective pre-swap checks, so the Host is
+//    granted read/write access to `assignments` and `nightActions`.
+//    For strict zero-trust host privacy in large public deployments, move night resolution
+//    and role assignment to Firebase Cloud Functions (Admin SDK) and remove `isHost(roomCode)`
+//    from the `assignments` rules below.
+// -----------------------------------------------------------------------------
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function roomDoc(roomCode) {
+      return get(/databases/$(database)/documents/rooms/$(roomCode));
+    }
+
+    function isHost(roomCode) {
+      return isSignedIn() && roomDoc(roomCode).data.hostId == request.auth.uid;
+    }
+
+    function isPlayerInRoom(roomCode) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/rooms/$(roomCode)/players/$(request.auth.uid));
+    }
+
+    function isGangMember(roomCode) {
+      let assignment = get(/databases/$(database)/documents/rooms/$(roomCode)/assignments/$(request.auth.uid));
+      return isSignedIn() &&
+        assignment.exists() &&
+        (assignment.data.role == 'pablo' || assignment.data.role == 'right_hand');
+    }
+
+    match /rooms/{roomCode} {
+      // Any authenticated player can look up a room by code to join or observe state
+      allow read: if isSignedIn();
+      // Any authenticated user can create a room where they are the host
+      allow create: if isSignedIn() && request.resource.data.hostId == request.auth.uid;
+      // Only the host can update phase/settings/results, or transfer host on leave
+      allow update: if isHost(roomCode) || (
+        isPlayerInRoom(roomCode) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hostId'])
+      );
+      allow delete: if isHost(roomCode);
+
+      // Public player roster (no secret roles stored here)
+      match /players/{playerId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && request.auth.uid == playerId;
+        allow update: if isSignedIn() && (request.auth.uid == playerId || isHost(roomCode));
+        allow delete: if isSignedIn() && (request.auth.uid == playerId || isHost(roomCode));
+      }
+
+      // SECRET ROLE ASSIGNMENTS: strictly scoped to the owning player (plus host for client-side resolution)
+      match /assignments/{playerId} {
+        allow read: if isSignedIn() && (request.auth.uid == playerId || isHost(roomCode));
+        allow write: if isHost(roomCode);
+      }
+
+      // Gang-only coordination doc for Double Pablo night targeting
+      match /gangNight/{roundId} {
+        allow read, write: if isHost(roomCode) || isGangMember(roomCode);
+      }
+
+      // Night actions submitted by active players
+      match /nightActions/{actionId} {
+        allow read: if isHost(roomCode) || (isSignedIn() && resource.data.playerId == request.auth.uid);
+        allow create, update: if isSignedIn() &&
+          isPlayerInRoom(roomCode) &&
+          request.resource.data.playerId == request.auth.uid;
+        allow delete: if isHost(roomCode);
+      }
+
+      // Day voting ballots
+      match /votes/{voteId} {
+        allow read: if isPlayerInRoom(roomCode);
+        allow create, update: if isSignedIn() &&
+          isPlayerInRoom(roomCode) &&
+          request.resource.data.voterId == request.auth.uid;
+        allow delete: if isHost(roomCode);
+      }
+
+      // Real-time chat & system announcements (enforces phase & silence locks at database level too)
+      match /messages/{messageId} {
+        allow read: if isPlayerInRoom(roomCode);
+        allow create: if isSignedIn() && isPlayerInRoom(roomCode) && (
+          // Host system announcements
+          (isHost(roomCode) && request.resource.data.senderId == null) ||
+          // Player messages: only allowed in lobby, ended, or day_discussion if alive and not silenced
+          (
+            request.resource.data.senderId == request.auth.uid &&
+            request.resource.data.type == 'chat' &&
+            (
+              roomDoc(roomCode).data.phase == 'lobby' ||
+              roomDoc(roomCode).data.phase == 'ended' ||
+              (
+                roomDoc(roomCode).data.phase == 'day_discussion' &&
+                roomDoc(roomCode).data.silencedPlayerId != request.auth.uid &&
+                get(/databases/$(database)/documents/rooms/$(roomCode)/players/$(request.auth.uid)).data.isAlive == true
+              )
+            )
+          )
+        );
+        allow delete: if isHost(roomCode);
+      }
+
+      // WebRTC signaling documents (offers, answers, ICE candidates)
+      match /signals/{signalId} {
+        allow read: if isPlayerInRoom(roomCode) &&
+          (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
+        allow create: if isPlayerInRoom(roomCode) &&
+          request.resource.data.from == request.auth.uid;
+        allow delete: if isPlayerInRoom(roomCode) &&
+          (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid || isHost(roomCode));
+      }
+    }
+  }
+}
