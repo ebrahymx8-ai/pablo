@@ -18,7 +18,7 @@ import { NightPhaseView } from "@/components/NightPhaseView";
 import { PabloLogo } from "@/components/PabloLogo";
 import { RoleGuideModal } from "@/components/RoleGuideModal";
 import { SecretRoleCard } from "@/components/SecretRoleCard";
-import { VideoGrid } from "@/components/VideoGrid";
+import { PlayersGrid } from "@/components/PlayersGrid";
 import { VotingPhaseView } from "@/components/VotingPhaseView";
 import { useRoomState } from "@/hooks/useRoomState";
 import { useWebRTC } from "@/hooks/useWebRTC";
@@ -392,11 +392,10 @@ export function RoomClient() {
           </div>
         )}
 
-        {/* Multi-Party WebRTC Video / Voice Grid */}
-        <VideoGrid
+        {/* Multi-Party WebRTC Audio-Only Players Grid */}
+        <PlayersGrid
           players={players}
           localPlayerId={playerId}
-          localStream={webrtc.localStream}
           remoteStreams={webrtc.remoteStreams}
           speakingPeers={webrtc.speakingPeers}
           silencedPlayerId={room.silencedPlayerId}
@@ -470,15 +469,13 @@ export function RoomClient() {
         )}
       </main>
 
-      {/* Fixed Bottom Control Bar (Mic, Camera, Chat Drawer Toggle) */}
+      {/* Fixed Bottom Control Bar (Mic & Chat Drawer Toggle) */}
       <ControlBar
         micAllowed={commStatus.allowed}
         lockReasonAr={commStatus.reasonAr}
         isMicEnabled={webrtc.isMicEnabled}
-        isCameraEnabled={webrtc.isCameraEnabled}
         unreadCount={unreadCount}
         onToggleMic={() => void webrtc.toggleMic()}
-        onToggleCamera={() => void webrtc.toggleCamera()}
         onToggleChat={handleToggleChat}
       />
 

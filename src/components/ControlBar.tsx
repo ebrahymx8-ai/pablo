@@ -1,23 +1,14 @@
 "use client";
 
 import React from "react";
-import {
-  Lock,
-  MessageSquare,
-  Mic,
-  MicOff,
-  Video,
-  VideoOff,
-} from "lucide-react";
+import { Lock, MessageSquare, Mic, MicOff } from "lucide-react";
 
 interface ControlBarProps {
   micAllowed: boolean;
   lockReasonAr: string | null;
   isMicEnabled: boolean;
-  isCameraEnabled: boolean;
   unreadCount: number;
   onToggleMic: () => void;
-  onToggleCamera: () => void;
   onToggleChat: () => void;
 }
 
@@ -25,10 +16,8 @@ export function ControlBar({
   micAllowed,
   lockReasonAr,
   isMicEnabled,
-  isCameraEnabled,
   unreadCount,
   onToggleMic,
-  onToggleCamera,
   onToggleChat,
 }: ControlBarProps) {
   return (
@@ -41,13 +30,13 @@ export function ControlBar({
           </div>
         )}
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2.5">
           {/* Mic Button */}
           <button
             type="button"
             onClick={onToggleMic}
             disabled={!micAllowed}
-            className={`flex items-center justify-center gap-2 rounded-2xl border px-3 py-2.5 text-xs font-extrabold transition ${
+            className={`flex items-center justify-center gap-2 rounded-2xl border px-4 py-2.5 text-xs font-extrabold transition ${
               !micAllowed
                 ? "cursor-not-allowed border-[#8B1E24]/50 bg-[#8B1E24]/20 text-[#FCA5A5]/80"
                 : isMicEnabled
@@ -58,7 +47,7 @@ export function ControlBar({
             {!micAllowed ? (
               <>
                 <Lock className="h-4 w-4" />
-                <span>مقفل</span>
+                <span>المايك مقفل</span>
               </>
             ) : isMicEnabled ? (
               <>
@@ -68,30 +57,7 @@ export function ControlBar({
             ) : (
               <>
                 <MicOff className="h-4 w-4" />
-                <span>مكتوم</span>
-              </>
-            )}
-          </button>
-
-          {/* Camera Button */}
-          <button
-            type="button"
-            onClick={onToggleCamera}
-            className={`flex items-center justify-center gap-2 rounded-2xl border px-3 py-2.5 text-xs font-extrabold transition ${
-              isCameraEnabled
-                ? "border-[#C9A24B]/60 bg-[#C9A24B]/20 text-[#F3D993] hover:bg-[#C9A24B]/30"
-                : "border-slate-700 bg-[#17202A] text-[#F4EFE6]/85 hover:border-[#C9A24B]/50"
-            }`}
-          >
-            {isCameraEnabled ? (
-              <>
-                <Video className="h-4 w-4" />
-                <span>الكاميرا تعمل</span>
-              </>
-            ) : (
-              <>
-                <VideoOff className="h-4 w-4" />
-                <span>الكاميرا مغلقة</span>
+                <span>المايك مكتوم</span>
               </>
             )}
           </button>
@@ -100,7 +66,7 @@ export function ControlBar({
           <button
             type="button"
             onClick={onToggleChat}
-            className="relative flex items-center justify-center gap-2 rounded-2xl border border-slate-700 bg-[#17202A] px-3 py-2.5 text-xs font-extrabold text-[#F4EFE6] transition hover:border-[#C9A24B]/60"
+            className="relative flex items-center justify-center gap-2 rounded-2xl border border-slate-700 bg-[#17202A] px-4 py-2.5 text-xs font-extrabold text-[#F4EFE6] transition hover:border-[#C9A24B]/60"
           >
             <MessageSquare className="h-4 w-4 text-[#E6C775]" />
             <span>الشات</span>

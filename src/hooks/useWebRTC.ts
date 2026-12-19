@@ -27,15 +27,12 @@ function makeSignalId(from: string, to: string, type: string): string {
 }
 
 export interface UseWebRTCResult {
-  localStream: MediaStream | null;
   remoteStreams: Record<string, MediaStream>;
   isMicEnabled: boolean;
-  isCameraEnabled: boolean;
   speakingPeers: Record<string, boolean>;
   mediaError: string | null;
   isMediaReady: boolean;
   toggleMic: () => Promise<void>;
-  toggleCamera: () => Promise<void>;
   clearMediaError: () => void;
 }
 
@@ -56,7 +53,6 @@ export function useWebRTC(params: {
     enabled: boolean;
     epochKey: string;
   }>({ enabled: false, epochKey: "" });
-  const [isCameraEnabled, setIsCameraEnabled] = useState<boolean>(false);
   const [speakingPeers, setSpeakingPeers] = useState<Record<string, boolean>>({});
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [isMediaReady, setIsMediaReady] = useState<boolean>(false);
@@ -111,7 +107,7 @@ export function useWebRTC(params: {
     [localPlayerId, roomCode]
   );
 
-  // Initialize local audio stream on mount (starts muted if mic not allowed; camera starts off until toggled)
+  // Initialize local audio-only stream on mount
   useEffect(() => {
     if (!roomCode || !localPlayerId) return;
 
@@ -124,7 +120,7 @@ export function useWebRTC(params: {
       ) {
         await Promise.resolve();
         if (cancelled) return;
-        setMediaError("متصفحك لا يدعم المكالمات الصوتية أو المرئية عبر WebRTC.");
+        setMediaError("متصفحك لا يدعم المكالمات الصوتية عبر WebRTC.");
         setIsMediaReady(true);
         return;
       }
@@ -152,7 +148,6 @@ export function useWebRTC(params: {
           enabled: startAudioOn,
           epochKey: commEpochKeyRef.current,
         });
-        setIsCameraEnabled(false);
         setMediaError(null);
       } catch (err) {
         if (cancelled) return;
@@ -195,7 +190,7 @@ export function useWebRTC(params: {
     }
   }, [micAllowed, isMicEnabled, commEpochKey]);
 
-  const attachLocalTracks = useCallback((pc: RTCPeerConnection) => {
+  const attachLocalAudioTracks = useCallback((pc: RTCPeerConnection) => {
     const stream = localStreamRef.current;
     if (!stream) return;
     const existingTrackIds = new Set(
@@ -204,7 +199,7 @@ export function useWebRTC(params: {
         .map((s) => s.track?.id)
         .filter((id): id is string => Boolean(id))
     );
-    stream.getTracks().forEach((track) => {
+    stream.getAudioTracks().forEach((track) => {
       if (!existingTrackIds.has(track.id)) {
         pc.addTrack(track, stream);
       }
@@ -219,7 +214,7 @@ export function useWebRTC(params: {
       const pc = new RTCPeerConnection(RTC_CONFIG);
       peersRef.current.set(remoteId, pc);
 
-      attachLocalTracks(pc);
+      attachLocalAudioTracks(pc);
 
       pc.onicecandidate = (event) => {
         if (event.candidate) {
@@ -256,18 +251,21 @@ export function useWebRTC(params: {
 
       return pc;
     },
-    [attachLocalTracks, sendSignal]
+    [attachLocalAudioTracks, sendSignal]
   );
 
-  // Sync tracks whenever localStream initializes after peer connections were created
+  // Sync audio tracks whenever localStream initializes after peer connections were created
   useEffect(() => {
     if (!localStream || !localPlayerId) return;
     peersRef.current.forEach((pc, remoteId) => {
-      attachLocalTracks(pc);
+      attachLocalAudioTracks(pc);
       if (localPlayerId < remoteId && pc.signalingState === "stable") {
         void (async () => {
           try {
-            const offer = await pc.createOffer();
+            const offer = await pc.createOffer({
+              offerToReceiveAudio: true,
+              offerToReceiveVideo: false,
+            });
             await pc.setLocalDescription(offer);
             if (offer.sdp) {
               await sendSignal(remoteId, "offer", { sdp: offer.sdp });
@@ -278,7 +276,7 @@ export function useWebRTC(params: {
         })();
       }
     });
-  }, [localStream, localPlayerId, attachLocalTracks, sendSignal]);
+  }, [localStream, localPlayerId, attachLocalAudioTracks, sendSignal]);
 
   // Peer mesh management based on active players in room
   const remotePlayerIdsKey = useMemo(
@@ -325,7 +323,7 @@ export function useWebRTC(params: {
           try {
             const offer = await pc.createOffer({
               offerToReceiveAudio: true,
-              offerToReceiveVideo: true,
+              offerToReceiveVideo: false,
             });
             await pc.setLocalDescription(offer);
             if (offer.sdp) {
@@ -407,7 +405,6 @@ export function useWebRTC(params: {
           } catch (err) {
             console.error("WebRTC signal handling error:", err);
           } finally {
-            // Delete handled signal doc to keep collection clean
             void deleteDoc(doc(db, "rooms", roomCode, "signals", signal.id)).catch(
               () => {}
             );
@@ -475,7 +472,10 @@ export function useWebRTC(params: {
     const interval = setInterval(() => {
       const next: Record<string, boolean> = {};
       analysers.forEach(({ analyser, data }, id) => {
-        if (id === localPlayerId && (!micAllowedRef.current || !isMicEnabledRef.current)) {
+        if (
+          id === localPlayerId &&
+          (!micAllowedRef.current || !isMicEnabledRef.current)
+        ) {
           next[id] = false;
           return;
         }
@@ -499,7 +499,10 @@ export function useWebRTC(params: {
   const renegotiateAllPeers = useCallback(async () => {
     for (const [remoteId, pc] of peersRef.current.entries()) {
       try {
-        const offer = await pc.createOffer();
+        const offer = await pc.createOffer({
+          offerToReceiveAudio: true,
+          offerToReceiveVideo: false,
+        });
         await pc.setLocalDescription(offer);
         if (offer.sdp) {
           await sendSignal(remoteId, "offer", { sdp: offer.sdp });
@@ -525,15 +528,12 @@ export function useWebRTC(params: {
             noiseSuppression: true,
             autoGainControl: true,
           },
+          video: false,
         });
-        if (!stream) {
-          stream = audioStream;
-          localStreamRef.current = stream;
-        } else {
-          audioStream.getAudioTracks().forEach((t) => stream!.addTrack(t));
-        }
-        setLocalStream(new MediaStream(stream.getTracks()));
-        peersRef.current.forEach((pc) => attachLocalTracks(pc));
+        stream = audioStream;
+        localStreamRef.current = stream;
+        setLocalStream(stream);
+        peersRef.current.forEach((pc) => attachLocalAudioTracks(pc));
         await renegotiateAllPeers();
         setMicToggle({ enabled: true, epochKey: commEpochKeyRef.current });
         setMediaError(null);
@@ -550,95 +550,17 @@ export function useWebRTC(params: {
     });
     setMicToggle({ enabled: nextEnabled, epochKey: commEpochKeyRef.current });
     setMediaError(null);
-  }, [attachLocalTracks, renegotiateAllPeers]);
-
-  const toggleCamera = useCallback(async () => {
-    const stream = localStreamRef.current;
-
-    if (isCameraEnabled) {
-      if (stream) {
-        stream.getVideoTracks().forEach((track) => {
-          track.stop();
-          stream.removeTrack(track);
-        });
-        peersRef.current.forEach((pc) => {
-          const videoSender = pc
-            .getSenders()
-            .find((s) => s.track?.kind === "video");
-          if (videoSender) {
-            void videoSender.replaceTrack(null).catch(() => {});
-          }
-        });
-        setLocalStream(new MediaStream(stream.getTracks()));
-      }
-      setIsCameraEnabled(false);
-      return;
-    }
-
-    try {
-      const videoStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: "user",
-          width: { ideal: 480 },
-          height: { ideal: 360 },
-          frameRate: { ideal: 20 },
-        },
-      });
-      const videoTrack = videoStream.getVideoTracks()[0];
-      if (!videoTrack) return;
-
-      let targetStream = localStreamRef.current;
-      if (!targetStream) {
-        targetStream = new MediaStream([videoTrack]);
-        localStreamRef.current = targetStream;
-      } else {
-        targetStream.addTrack(videoTrack);
-      }
-
-      let needsRenegotiation = false;
-      peersRef.current.forEach((pc) => {
-        const videoSender = pc
-          .getSenders()
-          .find((s) => s.track?.kind === "video" || s.track === null);
-        if (videoSender && videoSender.track?.kind === "video") {
-          void videoSender.replaceTrack(videoTrack).catch(() => {});
-        } else {
-          pc.addTrack(videoTrack, targetStream!);
-          needsRenegotiation = true;
-        }
-      });
-
-      if (needsRenegotiation) {
-        await renegotiateAllPeers();
-      }
-
-      setLocalStream(new MediaStream(targetStream.getTracks()));
-      setIsCameraEnabled(true);
-      setMediaError(null);
-    } catch (err) {
-      const name = err instanceof Error ? err.name : "";
-      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
-        setMediaError(
-          "تم رفض إذن الكاميرا. يمكنك المتابعة بالصوت فقط أو تفعيل الكاميرا من إعدادات المتصفح."
-        );
-      } else {
-        setMediaError("تعذر تشغيل الكاميرا على هذا الجهاز.");
-      }
-    }
-  }, [isCameraEnabled, renegotiateAllPeers]);
+  }, [attachLocalAudioTracks, renegotiateAllPeers]);
 
   const clearMediaError = useCallback(() => setMediaError(null), []);
 
   return {
-    localStream,
     remoteStreams,
     isMicEnabled: micAllowed && isMicEnabled,
-    isCameraEnabled,
     speakingPeers,
     mediaError,
     isMediaReady,
     toggleMic,
-    toggleCamera,
     clearMediaError,
   };
 }

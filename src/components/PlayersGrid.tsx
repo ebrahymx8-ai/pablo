@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronUp,
   Crown,
+  Headphones,
   LayoutGrid,
   MicOff,
   Rows3,
@@ -13,7 +14,7 @@ import {
 } from "lucide-react";
 import { Player } from "@/types/game";
 
-interface VideoTileProps {
+interface PlayerVoiceCardProps {
   player: Player;
   stream: MediaStream | null;
   isLocal: boolean;
@@ -30,29 +31,15 @@ function getInitials(name: string): string {
   return name.trim().slice(0, 2);
 }
 
-function VideoTile({
+function PlayerVoiceCard({
   player,
   stream,
   isLocal,
   isSpeaking,
   isSilenced,
   isCompact,
-}: VideoTileProps) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+}: PlayerVoiceCardProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  const hasLiveVideo = Boolean(
-    stream &&
-      stream
-        .getVideoTracks()
-        .some((track) => track.readyState === "live" && track.enabled)
-  );
-
-  useEffect(() => {
-    if (videoRef.current && hasLiveVideo && stream) {
-      videoRef.current.srcObject = stream;
-    }
-  }, [stream, hasLiveVideo]);
 
   useEffect(() => {
     if (!isLocal && audioRef.current && stream) {
@@ -60,12 +47,14 @@ function VideoTile({
     }
   }, [isLocal, stream]);
 
+  const activeSpeaking = isSpeaking && player.isAlive && !isSilenced;
+
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl border bg-[#131A22] transition-all duration-200 ${
-        isCompact ? "h-28 w-28 shrink-0 sm:h-32 sm:w-32" : "aspect-[4/3] w-full"
+      className={`relative flex flex-col items-center justify-between overflow-hidden rounded-2xl border bg-gradient-to-br from-[#19232F] to-[#11171F] p-2.5 transition-all duration-200 ${
+        isCompact ? "h-28 w-28 shrink-0 sm:h-30 sm:w-30" : "min-h-28 w-full"
       } ${
-        isSpeaking && player.isAlive && !isSilenced
+        activeSpeaking
           ? "speaking-ring border-[#C9A24B]"
           : !player.isAlive
             ? "border-slate-800 opacity-60 grayscale"
@@ -74,30 +63,11 @@ function VideoTile({
               : "border-slate-700/70"
       }`}
     >
-      {/* Always keep remote audio playing even if camera is off */}
+      {/* Hidden audio element for remote WebRTC voice stream */}
       {!isLocal && <audio ref={audioRef} autoPlay playsInline />}
 
-      {hasLiveVideo ? (
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted={isLocal}
-          className={`h-full w-full object-cover ${isLocal ? "scale-x-[-1]" : ""}`}
-        />
-      ) : (
-        <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#1A2430] to-[#0E1318]">
-          <div
-            className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#F4EFE6]/20 text-sm font-black text-[#F4EFE6] shadow-inner"
-            style={{ backgroundColor: player.avatarColor }}
-          >
-            {getInitials(player.name)}
-          </div>
-        </div>
-      )}
-
       {/* Top status badges */}
-      <div className="absolute top-1.5 right-1.5 left-1.5 flex items-start justify-between gap-1">
+      <div className="flex w-full items-start justify-between gap-1">
         <div className="flex flex-wrap gap-1">
           {player.isHost && (
             <span
@@ -107,66 +77,72 @@ function VideoTile({
               <Crown className="h-3 w-3" />
             </span>
           )}
-          {!player.isAlive && (
+          {!player.isAlive ? (
             <span className="inline-flex items-center gap-0.5 rounded-md bg-[#8B1E24]/90 px-1.5 py-0.5 text-[10px] font-bold text-[#F4EFE6]">
               <Skull className="h-2.5 w-2.5" />
               مُقصى
             </span>
-          )}
-          {player.isAlive && isSilenced && (
+          ) : isSilenced ? (
             <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-600/95 px-1.5 py-0.5 text-[10px] font-bold text-[#0E1318]">
               <MicOff className="h-2.5 w-2.5" />
               مُسكَت
             </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-950/75 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              حي
+            </span>
           )}
         </div>
 
-        {isSpeaking && player.isAlive && !isSilenced && (
-          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-teal-500/90 text-[#0E1318]">
+        {activeSpeaking && (
+          <span
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-500/90 text-[#0E1318]"
+            title="يتحدث الآن"
+          >
             <Volume2 className="h-3 w-3" />
           </span>
         )}
       </div>
 
-      {/* Bottom Nameplate */}
-      <div className="absolute right-0 bottom-0 left-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent px-2 pt-4 pb-1.5">
-        <div className="flex items-center justify-between gap-1">
-          <span className="truncate text-[11px] font-bold text-[#F4EFE6]">
-            {player.name}
-            {isLocal ? " (أنت)" : ""}
-          </span>
-          <span
-            className={`h-2 w-2 shrink-0 rounded-full ${
-              !player.isAlive
-                ? "bg-rose-500"
-                : player.isConnected
-                  ? "bg-emerald-400"
-                  : "bg-slate-500"
-            }`}
-          />
-        </div>
+      {/* Avatar */}
+      <div
+        className={`flex h-11 w-11 items-center justify-center rounded-full border-2 text-sm font-black text-[#F4EFE6] shadow-inner transition-transform ${
+          activeSpeaking
+            ? "scale-105 border-[#E6C775]"
+            : "border-[#F4EFE6]/20"
+        }`}
+        style={{ backgroundColor: player.avatarColor }}
+      >
+        {getInitials(player.name)}
+      </div>
+
+      {/* Nameplate */}
+      <div className="flex w-full items-center justify-center gap-1">
+        <span className="truncate text-[11px] font-bold text-[#F4EFE6]">
+          {player.name}
+          {isLocal ? " (أنت)" : ""}
+        </span>
       </div>
     </div>
   );
 }
 
-interface VideoGridProps {
+interface PlayersGridProps {
   players: Player[];
   localPlayerId: string | null;
-  localStream: MediaStream | null;
   remoteStreams: Record<string, MediaStream>;
   speakingPeers: Record<string, boolean>;
   silencedPlayerId: string | null;
 }
 
-export function VideoGrid({
+export function PlayersGrid({
   players,
   localPlayerId,
-  localStream,
   remoteStreams,
   speakingPeers,
   silencedPlayerId,
-}: VideoGridProps) {
+}: PlayersGridProps) {
   const [viewMode, setViewMode] = useState<"strip" | "grid">("strip");
   const [collapsed, setCollapsed] = useState(false);
 
@@ -174,9 +150,9 @@ export function VideoGrid({
     <section className="rounded-2xl border border-slate-700/60 bg-[#131A22]/90 p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-emerald-400" />
+          <Headphones className="h-3.5 w-3.5 text-[#E6C775]" />
           <h3 className="text-xs font-extrabold text-[#F4EFE6]/90">
-            مكالمة الغرفة ({players.length})
+            الغرفة الصوتية ({players.length})
           </h3>
         </div>
         <div className="flex items-center gap-1.5">
@@ -231,11 +207,9 @@ export function VideoGrid({
         >
           {players.map((player) => {
             const isLocal = player.id === localPlayerId;
-            const stream = isLocal
-              ? localStream
-              : (remoteStreams[player.id] ?? null);
+            const stream = isLocal ? null : (remoteStreams[player.id] ?? null);
             return (
-              <VideoTile
+              <PlayerVoiceCard
                 key={player.id}
                 player={player}
                 stream={stream}

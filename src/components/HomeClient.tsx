@@ -114,7 +114,7 @@ export function HomeClient() {
         <section className="mt-8 text-center sm:mt-12">
           <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#C9A24B]/35 bg-[#C9A24B]/10 px-4 py-1.5 text-xs font-bold text-[#E6C775]">
             <Sparkles className="h-3.5 w-3.5" />
-            <span>متزامنة سحابياً • مكالمة صوت وفيديو • 6+ لاعبين</span>
+            <span>متزامنة سحابياً • مكالمة صوتية وشات • 6+ لاعبين</span>
           </div>
 
           <div className="flex justify-center">
@@ -124,8 +124,8 @@ export function HomeClient() {
           <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-[#F4EFE6]/80 sm:text-base">
             من يختبئ خلف قناع البراءة، ومن هو{" "}
             <strong className="text-[#E6C775]">بابلو</strong> الحقيقي؟ اجمع
-            أصدقاءك في غرفة واحدة بالصوت والصورة، واكشفوا العصابة قبل أن تسيطر
-            على المدينة.
+            أصدقاءك في غرفة واحدة بالمكالمة الصوتية والشات، واكشفوا العصابة قبل
+            أن تسيطر على المدينة.
           </p>
         </section>
 
