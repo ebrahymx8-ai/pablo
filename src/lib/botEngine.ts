@@ -228,7 +228,8 @@ export interface BotReplyToPayload {
 export interface BotGeminiReplyResult {
   reply: string;
   source: "gemini" | "fallback";
-  debugReason?: string;
+  debugReason: string;
+  latencyMs?: number;
 }
 
 /**
@@ -280,6 +281,30 @@ export async function requestBotGeminiReply(params: {
     replyToMessage?: BotReplyToPayload | null;
   };
 }): Promise<BotGeminiReplyResult> {
+  const mutedCount = params.mutedPlayerNames.length;
+  const eliminatedCount = params.deadOrEliminatedNames.length;
+
+  const logOutcome = (outcome: BotGeminiReplyResult) => {
+    const payload = {
+      botName: params.botName,
+      botRole: params.botRole,
+      source: outcome.source,
+      debugReason: outcome.debugReason,
+      excludedCounts: {
+        muted: mutedCount,
+        eliminated: eliminatedCount,
+      },
+      ...(typeof outcome.latencyMs === "number"
+        ? { latencyMs: outcome.latencyMs }
+        : {}),
+    };
+    if (outcome.source === "fallback") {
+      console.warn("[PABLO_BOT_CHAT][FALLBACK]", payload);
+    } else {
+      console.log("[PABLO_BOT_CHAT][GEMINI]", payload);
+    }
+  };
+
   try {
     const res = await fetch("/api/bot-chat", {
       method: "POST",
@@ -304,31 +329,42 @@ export async function requestBotGeminiReply(params: {
         reply?: string;
         source?: "gemini" | "fallback";
         debugReason?: string;
+        latencyMs?: number;
       };
       if (typeof data.reply === "string" && data.reply.trim().length > 0) {
-        return {
+        const outcome: BotGeminiReplyResult = {
           reply: data.reply.trim(),
           source: data.source === "gemini" ? "gemini" : "fallback",
-          debugReason: data.debugReason,
+          debugReason:
+            data.debugReason ?? (data.source === "gemini" ? "ok" : "unknown"),
+          latencyMs: data.latencyMs,
         };
+        logOutcome(outcome);
+        return outcome;
       }
-      return {
+      const outcome: BotGeminiReplyResult = {
         reply: generateBotDayChatMessage(params.fallbackParams),
         source: "fallback",
         debugReason: "client_empty_payload",
       };
+      logOutcome(outcome);
+      return outcome;
     }
-    return {
+    const outcome: BotGeminiReplyResult = {
       reply: generateBotDayChatMessage(params.fallbackParams),
       source: "fallback",
-      debugReason: `client_http_${res.status}`,
+      debugReason: `http_${res.status}`,
     };
+    logOutcome(outcome);
+    return outcome;
   } catch {
-    return {
+    const outcome: BotGeminiReplyResult = {
       reply: generateBotDayChatMessage(params.fallbackParams),
       source: "fallback",
-      debugReason: "client_fetch_error",
+      debugReason: "network_error",
     };
+    logOutcome(outcome);
+    return outcome;
   }
 }
 

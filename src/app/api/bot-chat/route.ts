@@ -42,6 +42,15 @@ interface BotChatRequestBody {
 
 const GEMINI_MODEL = "gemini-2.5-flash";
 const GEMINI_TIMEOUT_MS = 8000;
+let loggedMissingApiKey = false;
+
+function scrubSecretSummary(raw: string): string {
+  return raw
+    .replace(/AIza[0-9A-Za-z\-_]{20,}/g, "[REDACTED]")
+    .replace(/\r?\n+/g, " ")
+    .trim()
+    .slice(0, 140);
+}
 
 function normalizeName(name: string): string {
   return name.replace(/\s*\(بوت\)\s*$/u, "").trim().toLowerCase();
@@ -395,7 +404,10 @@ async function callGeminiOnce(params: {
   userPrompt: string;
   includeThinkingConfig: boolean;
   signal: AbortSignal;
-}): Promise<{ ok: true; text: string } | { ok: false; status: number; detail: string }> {
+}): Promise<
+  | { ok: true; text: string; httpStatus: number }
+  | { ok: false; httpStatus: number; errorCode: string; errorSummary: string }
+> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
     params.apiKey
   )}`;
@@ -427,17 +439,22 @@ async function callGeminiOnce(params: {
   });
 
   if (!res.ok) {
-    let detail = "";
+    let errorCode = `HTTP_${res.status}`;
+    let errorSummary = res.statusText || "Request failed";
     try {
       const errBody = (await res.json()) as {
-        error?: { status?: string; message?: string };
+        error?: { code?: number; status?: string; message?: string };
       };
-      // Extract short sanitized reason only (never includes secrets)
-      detail = errBody.error?.status || errBody.error?.message?.slice(0, 80) || "";
+      if (errBody.error?.status) {
+        errorCode = errBody.error.status;
+      }
+      if (errBody.error?.message) {
+        errorSummary = scrubSecretSummary(errBody.error.message);
+      }
     } catch {
-      detail = "";
+      // Keep default status summary
     }
-    return { ok: false, status: res.status, detail };
+    return { ok: false, httpStatus: res.status, errorCode, errorSummary };
   }
 
   const data = (await res.json()) as {
@@ -455,20 +472,27 @@ async function callGeminiOnce(params: {
       .join(" ")
       .trim() ?? "";
 
-  return { ok: true, text };
+  return { ok: true, text, httpStatus: res.status };
 }
 
 export async function POST(request: Request) {
+  const startedAt = Date.now();
   let body: BotChatRequestBody = {};
   try {
     body = (await request.json()) as BotChatRequestBody;
   } catch {
-    console.warn("[PABLO][/api/bot-chat] Fallback -> debugReason=invalid_json");
+    console.warn("[PABLO_BOT_CHAT] invalid_json", {
+      model: GEMINI_MODEL,
+      httpStatus: 400,
+      errorCode: "INVALID_JSON",
+      latencyMs: Date.now() - startedAt,
+    });
     return NextResponse.json(
       {
         reply: "يا جماعة ركزوا زين، خلونا نراجع كلامنا قبل التصويت.",
         source: "fallback" as const,
         debugReason: "invalid_json",
+        latencyMs: Date.now() - startedAt,
       },
       { status: 200 }
     );
@@ -544,12 +568,16 @@ export async function POST(request: Request) {
 
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
-    console.warn("[PABLO][/api/bot-chat] Fallback -> debugReason=missing_key");
+    if (!loggedMissingApiKey) {
+      loggedMissingApiKey = true;
+      console.warn("[PABLO_BOT_CHAT] missing GEMINI_API_KEY");
+    }
     return NextResponse.json(
       {
         reply: fallback,
         source: "fallback" as const,
         debugReason: "missing_key",
+        latencyMs: Date.now() - startedAt,
       },
       { status: 200 }
     );
@@ -637,10 +665,15 @@ export async function POST(request: Request) {
     });
 
     // If Gemini returns 400 possibly due to thinkingConfig, retry cleanly once without thinkingConfig
-    if (!result.ok && result.status === 400) {
-      console.warn(
-        `[PABLO][/api/bot-chat] Gemini 400 (${result.detail}), retrying without thinkingConfig...`
-      );
+    if (!result.ok && result.httpStatus === 400) {
+      console.warn("[PABLO_BOT_CHAT] Gemini HTTP 400 retry without thinkingConfig", {
+        botName,
+        model: GEMINI_MODEL,
+        httpStatus: result.httpStatus,
+        errorCode: result.errorCode,
+        latencyMs: Date.now() - startedAt,
+        errorSummary: result.errorSummary,
+      });
       result = await callGeminiOnce({
         apiKey,
         systemInstruction,
@@ -650,44 +683,72 @@ export async function POST(request: Request) {
       });
     }
 
+    const latencyMs = Date.now() - startedAt;
+
     if (!result.ok) {
-      const debugReason = `gemini_${result.status}${
-        result.detail ? `:${result.detail}` : ""
-      }`;
-      console.error(`[PABLO][/api/bot-chat] Fallback -> debugReason=${debugReason}`);
+      const debugReason = `http_${result.httpStatus}`;
+      console.error("[PABLO_BOT_CHAT] Gemini request failed", {
+        botName,
+        model: GEMINI_MODEL,
+        httpStatus: result.httpStatus,
+        errorCode: result.errorCode,
+        latencyMs,
+        errorSummary: result.errorSummary,
+      });
       return NextResponse.json(
-        { reply: fallback, source: "fallback" as const, debugReason },
+        { reply: fallback, source: "fallback" as const, debugReason, latencyMs },
         { status: 200 }
       );
     }
 
     const cleaned = sanitizeReply(result.text, botName);
     if (!cleaned || cleaned.length < 3) {
-      console.warn(
-        "[PABLO][/api/bot-chat] Fallback -> debugReason=empty_response"
-      );
+      console.warn("[PABLO_BOT_CHAT] Gemini returned empty reply", {
+        botName,
+        model: GEMINI_MODEL,
+        httpStatus: result.httpStatus,
+        errorCode: "EMPTY_RESPONSE",
+        latencyMs,
+        errorSummary: "Empty or too-short candidate text from Gemini",
+      });
       return NextResponse.json(
         {
           reply: fallback,
           source: "fallback" as const,
           debugReason: "empty_response",
+          latencyMs,
         },
         { status: 200 }
       );
     }
 
     return NextResponse.json(
-      { reply: cleaned, source: "gemini" as const },
+      {
+        reply: cleaned,
+        source: "gemini" as const,
+        debugReason: "ok",
+        latencyMs,
+      },
       { status: 200 }
     );
   } catch (err) {
+    const latencyMs = Date.now() - startedAt;
     const isAbort =
       err instanceof Error &&
       (err.name === "AbortError" || err.message.includes("abort"));
     const debugReason = isAbort ? "timeout" : "network_error";
-    console.error(`[PABLO][/api/bot-chat] Fallback -> debugReason=${debugReason}`);
+    const errorSummary =
+      err instanceof Error ? scrubSecretSummary(err.message) : "Unknown fetch error";
+    console.error("[PABLO_BOT_CHAT] Gemini call threw exception", {
+      botName,
+      model: GEMINI_MODEL,
+      httpStatus: null,
+      errorCode: isAbort ? "TIMEOUT" : "NETWORK_ERROR",
+      latencyMs,
+      errorSummary,
+    });
     return NextResponse.json(
-      { reply: fallback, source: "fallback" as const, debugReason },
+      { reply: fallback, source: "fallback" as const, debugReason, latencyMs },
       { status: 200 }
     );
   } finally {

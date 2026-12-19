@@ -882,17 +882,6 @@ export function useRoomState(
           },
         });
 
-        // Diagnostic console logging for Host (never exposed inside player chat text)
-        if (result.source === "gemini") {
-          console.info(
-            `[PABLO][BotChat] bot="${chosenBot.name}" source=gemini round=${roundTarget}`
-          );
-        } else {
-          console.warn(
-            `[PABLO][BotChat] bot="${chosenBot.name}" source=fallback debugReason=${result.debugReason ?? "unknown"} round=${roundTarget}`
-          );
-        }
-
         if (!dayChatActiveRef.current || !result.reply) return;
 
         const postRoom = latestRoomRef.current;
