@@ -49,12 +49,41 @@ const DEFAULT_MODEL_CANDIDATES = [
   "gemini-1.5-flash",
   "gemini-1.5-flash-latest",
 ] as const;
-const GEMINI_TIMEOUT_MS = 9000;
+const GEMINI_PER_ATTEMPT_TIMEOUT_MS = 6500;
+const GEMINI_TOTAL_BUDGET_MS = 18000;
+const MAX_MODEL_ATTEMPTS = 5;
 
 let loggedMissingApiKey = false;
 let cachedWorkingModel: string | null = null;
 let cachedDiscoveredModels: { models: string[]; fetchedAt: number } | null = null;
 const DISCOVERY_TTL_MS = 10 * 60 * 1000;
+
+function extractErrorDetails(err: unknown): {
+  errorName: string;
+  errorMessage: string;
+  causeCode: string | null;
+} {
+  if (!(err instanceof Error)) {
+    return {
+      errorName: typeof err,
+      errorMessage: scrubSecretSummary(String(err)),
+      causeCode: null,
+    };
+  }
+  const cause = (err as { cause?: unknown }).cause;
+  let causeCode: string | null = null;
+  if (cause && typeof cause === "object") {
+    const c = cause as { code?: unknown; errno?: unknown; name?: unknown };
+    if (typeof c.code === "string") causeCode = c.code;
+    else if (typeof c.errno === "string") causeCode = c.errno;
+    else if (typeof c.name === "string") causeCode = c.name;
+  }
+  return {
+    errorName: err.name || "Error",
+    errorMessage: scrubSecretSummary(err.message || ""),
+    causeCode,
+  };
+}
 
 const EXCLUDED_MODEL_TOKENS = [
   "tts",
@@ -91,7 +120,7 @@ function scrubSecretSummary(raw: string): string {
     .replace(/([?&]key=)[^&\s]+/gi, "$1[REDACTED]")
     .replace(/\r?\n+/g, " ")
     .trim()
-    .slice(0, 400);
+    .slice(0, 800);
 }
 
 function normalizeModelId(raw: string): string {
@@ -529,72 +558,244 @@ async function callGeminiOnce(params: {
   model: string;
   systemInstruction: string;
   userPrompt: string;
-  signal: AbortSignal;
+  timeoutMs?: number;
 }): Promise<
   | { ok: true; text: string; httpStatus: number }
-  | { ok: false; httpStatus: number; errorCode: string; errorSummary: string }
+  | {
+      ok: false;
+      httpStatus: number;
+      errorCode: string;
+      errorSummary: string;
+      rawBody: string;
+    }
 > {
   const modelPath = `models/${normalizeModelId(params.model)}:generateContent`;
   const endpoint = `https://generativelanguage.googleapis.com/${ENDPOINT_VERSION}/${modelPath}?key=${encodeURIComponent(
     params.apiKey
   )}`;
 
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    signal: params.signal,
-    body: JSON.stringify({
-      system_instruction: {
-        parts: [{ text: params.systemInstruction }],
-      },
-      contents: [
-        {
-          role: "user",
-          parts: [{ text: params.userPrompt }],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.85,
-        maxOutputTokens: 256,
-      },
-    }),
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(),
+    params.timeoutMs ?? GEMINI_PER_ATTEMPT_TIMEOUT_MS
+  );
 
-  if (!res.ok) {
-    let errorCode = `HTTP_${res.status}`;
-    let errorSummary = res.statusText || "Request failed";
-    try {
-      const errBody = (await res.json()) as {
-        error?: { code?: number; status?: string; message?: string };
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        system_instruction: {
+          parts: [{ text: params.systemInstruction }],
+        },
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: params.userPrompt }],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.85,
+          maxOutputTokens: 256,
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      let errorCode = `HTTP_${res.status}`;
+      let errorSummary = res.statusText || "Request failed";
+      let rawBody = "";
+      try {
+        rawBody = scrubSecretSummary(await res.text());
+        const errBody = JSON.parse(rawBody) as {
+          error?: { code?: number; status?: string; message?: string };
+        };
+        if (errBody.error?.status) {
+          errorCode = errBody.error.status;
+        }
+        if (errBody.error?.message) {
+          errorSummary = scrubSecretSummary(errBody.error.message);
+        }
+      } catch {
+        if (rawBody) {
+          errorSummary = rawBody;
+        }
+      }
+      return {
+        ok: false,
+        httpStatus: res.status,
+        errorCode,
+        errorSummary,
+        rawBody,
       };
-      if (errBody.error?.status) {
-        errorCode = errBody.error.status;
-      }
-      if (errBody.error?.message) {
-        errorSummary = scrubSecretSummary(errBody.error.message);
-      }
-    } catch {
-      // Keep default status summary
     }
-    return { ok: false, httpStatus: res.status, errorCode, errorSummary };
+
+    const data = (await res.json()) as {
+      candidates?: Array<{
+        finishReason?: string;
+        content?: {
+          parts?: Array<{ text?: string }>;
+        };
+      }>;
+    };
+
+    const text =
+      data.candidates?.[0]?.content?.parts
+        ?.map((p) => p.text ?? "")
+        .join(" ")
+        .trim() ?? "";
+
+    return { ok: true, text, httpStatus: res.status };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Lightweight internal diagnostic endpoint: GET /api/bot-chat?diag=1
+ * Never prints GEMINI_API_KEY; reports key presence/length, /v1beta/models text candidates,
+ * and one live POST test against the first discovered text model with literal Google error output.
+ */
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  if (url.searchParams.get("diag") !== "1") {
+    return NextResponse.json(
+      { ok: false, error: "Add ?diag=1 for diagnostics." },
+      { status: 400 }
+    );
   }
 
-  const data = (await res.json()) as {
-    candidates?: Array<{
-      finishReason?: string;
-      content?: {
-        parts?: Array<{ text?: string }>;
+  const requiredToken = process.env.BOT_CHAT_DIAG_TOKEN?.trim();
+  if (requiredToken && url.searchParams.get("token") !== requiredToken) {
+    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  }
+
+  const startedAt = Date.now();
+  const apiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
+  const keyPresent = apiKey.length > 0;
+  const keyLength = apiKey.length;
+
+  if (!keyPresent) {
+    return NextResponse.json({
+      endpointVersion: ENDPOINT_VERSION,
+      keyPresent,
+      keyLength,
+      modelsDiscovery: null,
+      postTest: null,
+      elapsedMs: Date.now() - startedAt,
+    });
+  }
+
+  // 1) GET /v1beta/models
+  let modelsHttpStatus: number | null = null;
+  let totalCount = 0;
+  let textModels: string[] = [];
+  let modelsError: string | null = null;
+
+  const discController = new AbortController();
+  const discTimer = setTimeout(() => discController.abort(), 6500);
+  try {
+    const modelsUrl = `https://generativelanguage.googleapis.com/${ENDPOINT_VERSION}/models?key=${encodeURIComponent(
+      apiKey
+    )}`;
+    const res = await fetch(modelsUrl, {
+      method: "GET",
+      signal: discController.signal,
+    });
+    modelsHttpStatus = res.status;
+    if (!res.ok) {
+      modelsError = scrubSecretSummary(await res.text());
+    } else {
+      const data = (await res.json()) as {
+        models?: Array<{
+          name?: string;
+          supportedGenerationMethods?: string[];
+        }>;
       };
-    }>;
-  };
+      const all = data.models ?? [];
+      totalCount = all.length;
+      textModels = all
+        .filter(
+          (m) =>
+            typeof m.name === "string" &&
+            Array.isArray(m.supportedGenerationMethods) &&
+            m.supportedGenerationMethods.includes("generateContent")
+        )
+        .map((m) => normalizeModelId(m.name!))
+        .filter(isTextChatGeminiModel)
+        .sort((a, b) => getModelPriority(a) - getModelPriority(b));
+    }
+  } catch (err) {
+    const details = extractErrorDetails(err);
+    modelsError = `${details.errorName}: ${details.errorMessage}${
+      details.causeCode ? ` (${details.causeCode})` : ""
+    }`;
+  } finally {
+    clearTimeout(discTimer);
+  }
 
-  const text =
-    data.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text ?? "")
-      .join(" ")
-      .trim() ?? "";
+  // 2) Single POST test on first discovered text model
+  const testModel = textModels[0] ?? DEFAULT_MODEL_CANDIDATES[0];
+  const postStart = Date.now();
+  let postTest: Record<string, unknown>;
+  try {
+    const testRes = await callGeminiOnce({
+      apiKey,
+      model: testModel,
+      systemInstruction: "رد بكلمة عربية واحدة فقط.",
+      userPrompt: "قل مرحباً.",
+      timeoutMs: 8000,
+    });
 
-  return { ok: true, text, httpStatus: res.status };
+    if (testRes.ok) {
+      postTest = {
+        model: testModel,
+        ok: true,
+        httpStatus: testRes.httpStatus,
+        replyPreview: testRes.text.slice(0, 80),
+        rawGoogleError: null,
+        elapsedMs: Date.now() - postStart,
+      };
+    } else {
+      postTest = {
+        model: testModel,
+        ok: false,
+        httpStatus: testRes.httpStatus,
+        errorCode: testRes.errorCode,
+        errorSummary: testRes.errorSummary,
+        rawGoogleError: testRes.rawBody,
+        elapsedMs: Date.now() - postStart,
+      };
+    }
+  } catch (err) {
+    const details = extractErrorDetails(err);
+    postTest = {
+      model: testModel,
+      ok: false,
+      httpStatus: null,
+      errorName: details.errorName,
+      errorMessage: details.errorMessage,
+      causeCode: details.causeCode,
+      elapsedMs: Date.now() - postStart,
+    };
+  }
+
+  return NextResponse.json({
+    endpointVersion: ENDPOINT_VERSION,
+    keyPresent,
+    keyLength,
+    cachedWorkingModel,
+    modelsDiscovery: {
+      httpStatus: modelsHttpStatus,
+      totalCount,
+      textCount: textModels.length,
+      firstFiveTextModels: textModels.slice(0, 5),
+      error: modelsError,
+    },
+    postTest,
+    elapsedMs: Date.now() - startedAt,
+  });
 }
 
 export async function POST(request: Request) {
@@ -774,8 +975,8 @@ export async function POST(request: Request) {
     .filter(Boolean)
     .join("\n");
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
+  let activeModelForCatch: string =
+    cachedWorkingModel ?? DEFAULT_MODEL_CANDIDATES[0];
 
   try {
     const triedModels = new Set<string>();
@@ -783,29 +984,63 @@ export async function POST(request: Request) {
     let discovered = false;
     let lastFailure: {
       model: string;
-      httpStatus: number;
+      httpStatus: number | null;
+      errorName: string;
       errorCode: string;
       errorSummary: string;
+      causeCode: string | null;
     } | null = null;
 
     for (let i = 0; i < queue.length; i++) {
+      if (triedModels.size >= MAX_MODEL_ATTEMPTS) break;
+      if (Date.now() - startedAt >= GEMINI_TOTAL_BUDGET_MS) break;
+
       const model = queue[i];
       if (!model || triedModels.has(model) || !isTextChatGeminiModel(model)) {
         continue;
       }
       triedModels.add(model);
+      activeModelForCatch = model;
 
-      const result = await callGeminiOnce({
-        apiKey,
-        model,
-        systemInstruction,
-        userPrompt,
-        signal: controller.signal,
-      });
+      let result: Awaited<ReturnType<typeof callGeminiOnce>>;
+      try {
+        result = await callGeminiOnce({
+          apiKey,
+          model,
+          systemInstruction,
+          userPrompt,
+          timeoutMs: GEMINI_PER_ATTEMPT_TIMEOUT_MS,
+        });
+      } catch (attemptErr) {
+        const details = extractErrorDetails(attemptErr);
+        const elapsedMs = Date.now() - startedAt;
+        console.error("[PABLO_BOT_CHAT] Gemini call threw exception", {
+          botName,
+          endpointVersion: ENDPOINT_VERSION,
+          model,
+          httpStatus: null,
+          errorName: details.errorName,
+          errorMessage: details.errorMessage,
+          causeCode: details.causeCode,
+          elapsedMs,
+        });
+        lastFailure = {
+          model,
+          httpStatus: null,
+          errorName: details.errorName,
+          errorCode: details.errorName === "AbortError" ? "TIMEOUT" : "NETWORK_ERROR",
+          errorSummary: details.errorMessage,
+          causeCode: details.causeCode,
+        };
+        if (cachedWorkingModel === model) {
+          cachedWorkingModel = null;
+        }
+        continue;
+      }
 
       if (result.ok) {
         const cleaned = sanitizeReply(result.text, botName);
-        const latencyMs = Date.now() - startedAt;
+        const elapsedMs = Date.now() - startedAt;
         if (cleaned && cleaned.length >= 3) {
           cachedWorkingModel = model;
           console.info("[PABLO_BOT_CHAT] Gemini request succeeded", {
@@ -813,7 +1048,7 @@ export async function POST(request: Request) {
             endpointVersion: ENDPOINT_VERSION,
             model,
             httpStatus: result.httpStatus,
-            latencyMs,
+            elapsedMs,
           });
           return NextResponse.json(
             {
@@ -821,7 +1056,7 @@ export async function POST(request: Request) {
               source: "gemini" as const,
               debugReason: "ok",
               modelUsed: model,
-              latencyMs,
+              latencyMs: elapsedMs,
             },
             { status: 200 }
           );
@@ -832,9 +1067,10 @@ export async function POST(request: Request) {
           endpointVersion: ENDPOINT_VERSION,
           model,
           httpStatus: result.httpStatus,
-          errorCode: "EMPTY_RESPONSE",
-          latencyMs,
-          errorSummary: "Empty or too-short candidate text from Gemini",
+          errorName: "EmptyResponseError",
+          errorMessage: "Empty or too-short candidate text from Gemini",
+          causeCode: "EMPTY_RESPONSE",
+          elapsedMs,
         });
         return NextResponse.json(
           {
@@ -842,17 +1078,20 @@ export async function POST(request: Request) {
             source: "fallback" as const,
             debugReason: "empty_response",
             modelUsed: model,
-            latencyMs,
+            latencyMs: elapsedMs,
           },
           { status: 200 }
         );
       }
 
+      const elapsedMs = Date.now() - startedAt;
       lastFailure = {
         model,
         httpStatus: result.httpStatus,
+        errorName: "GeminiHttpError",
         errorCode: result.errorCode,
         errorSummary: result.errorSummary,
+        causeCode: result.errorCode,
       };
 
       if (cachedWorkingModel === model) {
@@ -864,23 +1103,32 @@ export async function POST(request: Request) {
         endpointVersion: ENDPOINT_VERSION,
         model,
         httpStatus: result.httpStatus,
-        errorCode: result.errorCode,
-        latencyMs: Date.now() - startedAt,
-        errorSummary: result.errorSummary,
+        errorName: "GeminiHttpError",
+        errorMessage: result.errorSummary,
+        causeCode: result.errorCode,
+        elapsedMs,
       });
 
-      // On 404 or 400 (model unavailable or incompatible), discover text models and try next candidate
+      // On 404 or 400, discover live text models from /v1beta/models and insert them IMMEDIATELY NEXT in queue
       if (result.httpStatus === 404 || result.httpStatus === 400) {
         if (!discovered) {
           discovered = true;
-          const liveModels = await discoverAvailableTextModels(
-            apiKey,
-            controller.signal
-          );
-          for (const candidate of liveModels) {
-            if (!triedModels.has(candidate) && !queue.includes(candidate)) {
-              queue.push(candidate);
+          const discController = new AbortController();
+          const discTimer = setTimeout(() => discController.abort(), 5000);
+          try {
+            const liveModels = await discoverAvailableTextModels(
+              apiKey,
+              discController.signal
+            );
+            const freshLive = liveModels.filter(
+              (c) => !triedModels.has(c) && isTextChatGeminiModel(c)
+            );
+            if (freshLive.length > 0) {
+              // Put real discovered text models right at the front of remaining attempts!
+              queue.splice(i + 1, 0, ...freshLive);
             }
+          } finally {
+            clearTimeout(discTimer);
           }
         }
         continue;
@@ -890,10 +1138,15 @@ export async function POST(request: Request) {
       break;
     }
 
-    const latencyMs = Date.now() - startedAt;
-    const debugReason = lastFailure
-      ? `http_${lastFailure.httpStatus}`
-      : "no_models_available";
+    const elapsedMs = Date.now() - startedAt;
+    const debugReason =
+      lastFailure?.httpStatus != null
+        ? `http_${lastFailure.httpStatus}`
+        : lastFailure?.errorCode === "TIMEOUT"
+          ? "timeout"
+          : lastFailure
+            ? "network_error"
+            : "no_models_available";
 
     console.error("[PABLO_BOT_CHAT] All Gemini model attempts failed", {
       botName,
@@ -901,38 +1154,45 @@ export async function POST(request: Request) {
       model: lastFailure?.model ?? null,
       triedModels: Array.from(triedModels),
       httpStatus: lastFailure?.httpStatus ?? null,
-      errorCode: lastFailure?.errorCode ?? "NO_MODEL",
-      latencyMs,
-      errorSummary:
+      errorName: lastFailure?.errorName ?? "NoModelError",
+      errorMessage:
         lastFailure?.errorSummary ?? "No compatible generateContent model found",
+      causeCode: lastFailure?.causeCode ?? "NO_MODEL",
+      elapsedMs,
     });
 
     return NextResponse.json(
-      { reply: fallback, source: "fallback" as const, debugReason, latencyMs },
+      {
+        reply: fallback,
+        source: "fallback" as const,
+        debugReason,
+        latencyMs: elapsedMs,
+      },
       { status: 200 }
     );
   } catch (err) {
-    const latencyMs = Date.now() - startedAt;
-    const isAbort =
-      err instanceof Error &&
-      (err.name === "AbortError" || err.message.includes("abort"));
+    const elapsedMs = Date.now() - startedAt;
+    const details = extractErrorDetails(err);
+    const isAbort = details.errorName === "AbortError";
     const debugReason = isAbort ? "timeout" : "network_error";
-    const errorSummary =
-      err instanceof Error ? scrubSecretSummary(err.message) : "Unknown fetch error";
     console.error("[PABLO_BOT_CHAT] Gemini call threw exception", {
       botName,
       endpointVersion: ENDPOINT_VERSION,
-      model: cachedWorkingModel ?? DEFAULT_MODEL_CANDIDATES[0],
+      model: activeModelForCatch,
       httpStatus: null,
-      errorCode: isAbort ? "TIMEOUT" : "NETWORK_ERROR",
-      latencyMs,
-      errorSummary,
+      errorName: details.errorName,
+      errorMessage: details.errorMessage,
+      causeCode: details.causeCode,
+      elapsedMs,
     });
     return NextResponse.json(
-      { reply: fallback, source: "fallback" as const, debugReason, latencyMs },
+      {
+        reply: fallback,
+        source: "fallback" as const,
+        debugReason,
+        latencyMs: elapsedMs,
+      },
       { status: 200 }
     );
-  } finally {
-    clearTimeout(timeout);
   }
 }
