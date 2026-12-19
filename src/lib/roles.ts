@@ -1,4 +1,5 @@
 import { GamePhase, RoleId, TeamId } from "@/types/game";
+import type { ThemeId } from "@/components/ThemeProvider";
 
 export interface RoleDefinition {
   id: RoleId;
@@ -128,6 +129,171 @@ export const ROLE_ORDER: RoleId[] = [
   "citizen",
 ];
 
+/**
+ * Display-only role dictionary for the `girls-pink-light` theme.
+ * Database keys (`pablo`, `right_hand`, `doctor`, `detective`, `con_artist`, `citizen`)
+ * and game logic remain 100% unchanged in Firestore.
+ */
+const GIRLS_PINK_ROLE_OVERRIDES: Record<RoleId, Partial<RoleDefinition>> = {
+  pablo: {
+    nameAr: "إيفل كوين",
+    subtitleAr: "ملكة الشر",
+    teamLabelAr: "عصابة إيفل كوين",
+    shortAbilityAr:
+      "تستيقظين في الليل لاختيار لاعبة واحدة لتصفيتها وإخراجها من اللعبة.",
+    fullDescriptionAr:
+      "العقل المدبر وملكة الشر. تستيقظ كل ليلة لتختار ضحية واحدة لتصفيتها. في وضع (اثنتين إيفل كوين) تتشارك الملكتان الرؤية والتنسيق الليلي، وإذا أُقصيت إحداهما تواصل الأخرى المهمة.",
+    nightActionHintAr: "اختاري الضحية التي تريدين تصفيتها الليلة.",
+  },
+  right_hand: {
+    nameAr: "الوصيفة",
+    subtitleAr: "حارسة الصمت",
+    teamLabelAr: "عصابة إيفل كوين",
+    shortAbilityAr:
+      "تُسكِتين لاعبة واحدة في النقاش القادم، وتترقّين لتصبحي إيفل كوين إذا أُقصيت جميع الملكات.",
+    fullDescriptionAr:
+      "يد إيفل كوين اليمنى ومنفّذة التكميم. تختار في الليل لاعبة لمنعها من الكلام والكتابة طوال جولة الحوار القادمة (لا يمكن إسكات نفس اللاعبة ليلتين متتاليتين). إذا تم إقصاء جميع لاعبات إيفل كوين تترقى تلقائياً لتصبح إيفل كوين وترث قدرة التصفية.",
+    nightActionHintAr:
+      "اختاري لاعبة لإسكات صوتها ومنعها من الشات في الحوار القادم.",
+  },
+  doctor: {
+    nameAr: "رابونزل",
+    subtitleAr: "حامية الأميرات",
+    teamLabelAr: "الأميرات",
+    shortAbilityAr:
+      "تحمين لاعبة واحدة كل ليلة من التصفية (يمكنك حماية نفسك مرة واحدة فقط في اللعبة).",
+    fullDescriptionAr:
+      "الخط الدفاعي الأول لفريق الأميرات. تستيقظ في الليل لاختيار لاعبة واحدة لحمايتها من هجوم إيفل كوين. إذا وافق اختيارها هدف إيفل كوين تنجو اللاعبة ويُعلن إنقاذها. يُسمح لها بحماية نفسها مرة واحدة فقط طوال المباراة.",
+    nightActionHintAr: "اختاري لاعبة لحمايتها من التصفية هذه الليلة.",
+  },
+  detective: {
+    nameAr: "سندريلا",
+    subtitleAr: "كاشفة الأسرار",
+    teamLabelAr: "الأميرات",
+    shortAbilityAr:
+      "تفحصين لاعبة واحدة كل ليلة لتعرفي فوراً إن كانت من «عصابة إيفل كوين» أم «بريئة».",
+    fullDescriptionAr:
+      "عين العدالة بين الأميرات. تستيقظ كل ليلة للتحقيق في هوية لاعبة واحدة وتحصل فوراً على النتيجة: «عصابة إيفل كوين» (إيفل كوين أو الوصيفة) أو «بريئة». يُحسم التحقيق على الدور الحقيقي قبل أي تبديل يجريه المحتال نهاية الليل.",
+    nightActionHintAr: "اختاري لاعبة للتحقيق في هويتها وكشف انتمائها فوراً.",
+  },
+  con_artist: {
+    fullDescriptionAr:
+      "ورقة الفوضى الغامضة (دور اختياري). يستيقظ ليلاً ليختار أحد خيارين: (1) تبديل دوره مع لاعب آخر فيأخذ دوره ويصبح الآخر محتالاً سراً، أو (2) تبديل الأدوار بين لاعبين آخرين دون إخطارهما. تُطبق التبديلات بصمت تام عند نهاية الليل بعد التحقيق، ويظهر المحتال «بريئاً» عند سندريلا ويتبع مصير فريقه الجديد إذا بدّل دوره.",
+  },
+  citizen: {
+    nameAr: "الأميرة",
+    subtitleAr: "صوت الأميرات",
+    teamLabelAr: "الأميرات",
+    shortAbilityAr:
+      "لا تملكين قدرة ليلية؛ قوتك في الحوار وكشف التناقضات والتصويت لإقصاء العصابة.",
+    fullDescriptionAr:
+      "العمود الفقري لفريق الأميرات. تنام طوال الليل بلا قدرة خاصة، وتعتمد على قوة الملاحظة والتحليل خلال الحوار النهاري واستخدام صوتها بذكاء في التصويت لكشف عصابة إيفل كوين.",
+    nightActionHintAr: "المملكة نائمة... انتظري حتى يشرق الصباح.",
+  },
+};
+
+export function isGirlsPinkTheme(theme?: ThemeId | string | null): boolean {
+  return theme === "girls-pink-light" || theme === "girls-pink";
+}
+
+export function getRoleDefinition(
+  role: RoleId,
+  theme?: ThemeId | string | null
+): RoleDefinition {
+  const base = ROLE_DEFINITIONS[role];
+  if (!isGirlsPinkTheme(theme)) return base;
+  return {
+    ...base,
+    ...GIRLS_PINK_ROLE_OVERRIDES[role],
+  };
+}
+
+export function getThemeDisplayCopy(theme?: ThemeId | string | null) {
+  const girls = isGirlsPinkTheme(theme);
+  return {
+    isGirls: girls,
+    gangTeamAr: girls ? "عصابة إيفل كوين" : "عصابة بابلو",
+    townTeamAr: girls ? "الأميرات" : "أهل المدينة",
+    innocentVerdictAr: girls ? "بريئة" : "بريء",
+    gangWinTitleAr: girls ? "انتصرت عصابة إيفل كوين!" : "انتصرت عصابة بابلو!",
+    townWinTitleAr: girls ? "انتصرت الأميرات!" : "انتصر أهل المدينة!",
+    gangWinReasonAr: girls
+      ? "تساوى أو تفوّق عدد أفراد عصابة إيفل كوين على بقية الأحياء! العصابة تسيطر على المملكة."
+      : "تساوى أو تفوّق عدد أفراد عصابة بابلو على بقية الأحياء! العصابة تسيطر على المدينة.",
+    townWinReasonAr: girls
+      ? "تم إقصاء جميع أفراد عصابة إيفل كوين (إيفل كوين والوصيفة)! الأميرات ينتصرن."
+      : "تم إقصاء جميع أفراد عصابة بابلو (بابلو والذراع اليمين)! المدينة تنتصر.",
+    doctorSavedHeadlineAr: girls
+      ? "رابونزل أنقذت الضحية الليلة!"
+      : "الطبيبة أنقذت الضحية الليلة!",
+    doctorSavedSubAr: girls
+      ? "لم تفقد الأميرات أي لاعبة هذا الصباح."
+      : "لم يفقد أهل المدينة أي لاعب هذا الصباح.",
+    silencedLockReasonAr: girls
+      ? "تم إسكاتك من الوصيفة لهذه الجولة! ممنوع الكلام أو الكتابة"
+      : "تم إسكاتك من الذراع اليمين لهذه الجولة! ممنوع الكلام أو الكتابة",
+    promotedBannerAr: girls
+      ? "تمت ترقيتك من الوصيفة إلى «إيفل كوين» بعد إقصاء الملكات وورثتِ قدرة التصفية!"
+      : "تمت ترقيتك من الذراع اليمين إلى «بابلو» بعد إقصاء القادة وورثت قدرة التصفية!",
+    doublePabloTitleAr: girls
+      ? "اثنتين إيفل كوين (Double Pablo)"
+      : "اثنين بابلو (Double Pablo)",
+    doublePabloDescAr: girls
+      ? "ملكتان في العصابة تتشاركان الرؤية والتنسيق الليلي (مُوصى به لـ 7+ لاعبين)."
+      : "قائدان في العصابة يتشاركان الرؤية والتنسيق الليلي (مُوصى به لـ 7+ لاعبين).",
+    doublePabloPartnerLabelAr: girls ? "إيفل كوين الشريكة" : "بابلو الشريك",
+    doublePabloBannerTitleAr: girls
+      ? "تنسيق وضع «اثنتين إيفل كوين»"
+      : "تنسيق وضع «اثنين بابلو»",
+    doublePabloWaitingAr: girls
+      ? "شريكتك «إيفل كوين» لم تختر هدفاً بعد. اختيارك يظهر لها فوراً للتنسيق على ضحية واحدة."
+      : "شريكك «بابلو» لم يختر هدفاً بعد. اختيارك يظهر له فوراً للتنسيق على ضحية واحدة.",
+    doctorToggleTitleAr: girls
+      ? "رابونزل (حماية ليلية)"
+      : "الطبيبة (حماية ليلية)",
+    detectiveToggleTitleAr: girls
+      ? "سندريلا (فحص الانتماء)"
+      : "المحقق (فحص الانتماء)",
+    detectiveToggleDescAr: girls
+      ? "تكشف فوراً إن كانت المشتبه بها من عصابة إيفل كوين أم بريئة."
+      : "يكشف فوراً إن كان المشتبه به من عصابة بابلو أم بريئاً.",
+    detectiveSelfNoteAr: girls ? "أنتِ سندريلا" : "أنت المحقق",
+    nightOrderHintAr: girls
+      ? "ينفّذ أصحاب القدرات أوامرهم سراً بترتيب حاسم (سندريلا ثم رابونزل ثم إيفل كوين ثم الوصيفة ثم تبديل المحتال في نهاية الليل)."
+      : "ينفّذ أصحاب القدرات أوامرهم سراً بترتيب حاسم (المحقق ثم الطبيبة ثم بابلو ثم الذراع اليمين ثم تبديل المحتال في نهاية الليل).",
+    townWinRuleAr: girls
+      ? "عند إقصاء جميع أفراد عصابة إيفل كوين (كل ملكات إيفل كوين + الوصيفة)."
+      : "عند إقصاء جميع أفراد عصابة بابلو (كل قادة بابلو + الذراع اليمين).",
+    gangWinRuleAr: girls
+      ? "عندما يصبح عدد أفراد عصابة إيفل كوين الأحياء مساوياً أو أكبر من بقية الأميرات."
+      : "عندما يصبح عدد أفراد العصابة الأحياء مساوياً أو أكبر من بقية الأحياء.",
+    rosterHeadingAr: girls ? "حالة الأميرات واللاعبين" : "حالة لاعبي المدينة",
+  };
+}
+
+/**
+ * Display-only localization for Firestore system announcement strings when viewing in `girls-pink-light`.
+ * Leaves persisted Firestore documents untouched.
+ */
+export function localizeSystemTextForTheme(
+  text: string,
+  theme?: ThemeId | string | null
+): string {
+  if (!isGirlsPinkTheme(theme)) return text;
+
+  return text
+    .replaceAll("عصابة بابلو", "عصابة إيفل كوين")
+    .replaceAll("أهل المدينة", "الأميرات")
+    .replaceAll("المدينة تنتصر", "الأميرات ينتصرن")
+    .replaceAll("الذراع اليمين", "الوصيفة")
+    .replaceAll("الطبيبة", "رابونزل")
+    .replaceAll("المحقق", "سندريلا")
+    .replaceAll("المواطن", "الأميرة")
+    .replaceAll("دوره كان: بابلو", "دورها كان: إيفل كوين")
+    .replaceAll("(بابلو والوصيفة)", "(إيفل كوين والوصيفة)")
+    .replaceAll("اثنين بابلو", "اثنتين إيفل كوين");
+}
+
 export const PHASE_META: Record<
   GamePhase,
   {
@@ -181,7 +347,8 @@ export function isGangRole(role: RoleId): boolean {
 export function canPlayerSpeakAndChat(
   phase: GamePhase,
   playerIsAlive: boolean,
-  isSilenced: boolean
+  isSilenced: boolean,
+  theme?: ThemeId | string | null
 ): { allowed: boolean; reasonAr: string | null } {
   if (phase === "lobby" || phase === "ended") {
     return { allowed: true, reasonAr: null };
@@ -202,7 +369,7 @@ export function canPlayerSpeakAndChat(
   if (isSilenced) {
     return {
       allowed: false,
-      reasonAr: "تم إسكاتك من الذراع اليمين لهذه الجولة! ممنوع الكلام أو الكتابة",
+      reasonAr: getThemeDisplayCopy(theme).silencedLockReasonAr,
     };
   }
   return { allowed: true, reasonAr: null };

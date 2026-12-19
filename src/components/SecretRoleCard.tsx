@@ -11,7 +11,12 @@ import {
   Sparkles,
 } from "lucide-react";
 import { RoleIcon } from "@/components/RoleGuideModal";
-import { isGangRole, ROLE_DEFINITIONS } from "@/lib/roles";
+import { useTheme } from "@/components/ThemeProvider";
+import {
+  getRoleDefinition,
+  getThemeDisplayCopy,
+  isGangRole,
+} from "@/lib/roles";
 import { RoleAssignment } from "@/types/game";
 
 interface SecretRoleCardProps {
@@ -21,10 +26,12 @@ interface SecretRoleCardProps {
 
 export function SecretRoleCard({ assignment, isAlive }: SecretRoleCardProps) {
   const [revealed, setRevealed] = useState(false);
+  const { theme } = useTheme();
 
   if (!assignment) return null;
 
-  const def = ROLE_DEFINITIONS[assignment.role];
+  const def = getRoleDefinition(assignment.role, theme);
+  const copy = getThemeDisplayCopy(theme);
   const gangTeammates = assignment.gangTeammates ?? [];
   const investigationHistory = assignment.investigationHistory ?? [];
 
@@ -117,10 +124,7 @@ export function SecretRoleCard({ assignment, isAlive }: SecretRoleCardProps) {
           {assignment.promotedFromRightHand && assignment.role === "pablo" && (
             <div className="flex items-center gap-2 rounded-xl border border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] px-3 py-2 text-xs font-extrabold text-[var(--theme-accent-ink)]">
               <Sparkles className="h-4 w-4 shrink-0" />
-              <span>
-                تمت ترقيتك من الذراع اليمين إلى «بابلو» بعد إقصاء القادة وورثت
-                قدرة التصفية!
-              </span>
+              <span>{copy.promotedBannerAr}</span>
             </div>
           )}
 
@@ -129,7 +133,7 @@ export function SecretRoleCard({ assignment, isAlive }: SecretRoleCardProps) {
             <div className="rounded-xl border border-[var(--theme-primary-border)] bg-[var(--theme-primary-soft)] p-3">
               <div className="mb-1.5 flex items-center gap-1.5 text-xs font-extrabold text-[var(--theme-primary-ink)]">
                 <ShieldAlert className="h-3.5 w-3.5" />
-                أعضاء عصابة بابلو معك:
+                أعضاء {copy.gangTeamAr} معك:
               </div>
               {gangTeammates.length === 0 ? (
                 <p className="text-xs text-[var(--theme-ink-muted)]">
@@ -144,7 +148,7 @@ export function SecretRoleCard({ assignment, isAlive }: SecretRoleCardProps) {
                     >
                       <span>{mate.name}</span>
                       <span className="text-[10px] font-extrabold text-[var(--theme-primary-ink)]">
-                        ({ROLE_DEFINITIONS[mate.role].nameAr})
+                        ({getRoleDefinition(mate.role, theme).nameAr})
                       </span>
                     </span>
                   ))}
@@ -176,7 +180,9 @@ export function SecretRoleCard({ assignment, isAlive }: SecretRoleCardProps) {
                           : "bg-emerald-100 text-emerald-800"
                       }`}
                     >
-                      {item.result === "gang" ? "عصابة بابلو" : "بريء"}
+                      {item.result === "gang"
+                        ? copy.gangTeamAr
+                        : copy.innocentVerdictAr}
                     </span>
                   </div>
                 ))}

@@ -14,7 +14,12 @@ import {
   Vote,
   X,
 } from "lucide-react";
-import { ROLE_DEFINITIONS, ROLE_ORDER } from "@/lib/roles";
+import { useTheme } from "@/components/ThemeProvider";
+import {
+  getRoleDefinition,
+  getThemeDisplayCopy,
+  ROLE_ORDER,
+} from "@/lib/roles";
 import { RoleId } from "@/types/game";
 
 export function RoleIcon({
@@ -41,6 +46,9 @@ export function RoleIcon({
 }
 
 export function RoleGuideContent() {
+  const { theme } = useTheme();
+  const copy = getThemeDisplayCopy(theme);
+
   return (
     <div className="space-y-6 text-right">
       {/* Roles Grid */}
@@ -51,7 +59,7 @@ export function RoleGuideContent() {
         </h3>
         <div className="grid gap-3 sm:grid-cols-2">
           {ROLE_ORDER.map((roleId) => {
-            const def = ROLE_DEFINITIONS[roleId];
+            const def = getRoleDefinition(roleId, theme);
             return (
               <div
                 key={roleId}
@@ -97,9 +105,7 @@ export function RoleGuideContent() {
           </h4>
           <ul className="space-y-1.5 text-xs leading-6 text-[var(--theme-ink)]">
             <li>
-              <strong>1. الليل:</strong> ينفّذ أصحاب القدرات أوامرهم سراً بترتيب
-              حاسم (المحقق ثم الطبيبة ثم بابلو ثم الذراع اليمين ثم تبديل المحتال
-              في نهاية الليل).
+              <strong>1. الليل:</strong> {copy.nightOrderHintAr}
             </li>
             <li>
               <strong>2. حوار النهار:</strong> تُعلن نتائج الليل واسم اللاعب
@@ -123,15 +129,14 @@ export function RoleGuideContent() {
           </h4>
           <ul className="space-y-1.5 text-xs leading-6 text-[var(--theme-ink)]">
             <li>
-              <strong className="text-emerald-800">فوز أهل المدينة:</strong> عند
-              إقصاء جميع أفراد عصابة بابلو (كل قادة بابلو + الذراع اليمين).
+              <strong className="text-emerald-800">فوز {copy.townTeamAr}:</strong>{" "}
+              {copy.townWinRuleAr}
             </li>
             <li>
               <strong className="text-[var(--theme-primary-ink)]">
-                فوز عصابة بابلو:
+                فوز {copy.gangTeamAr}:
               </strong>{" "}
-              عندما يصبح عدد أفراد العصابة الأحياء مساوياً أو أكبر من بقية
-              الأحياء.
+              {copy.gangWinRuleAr}
             </li>
             <li>
               <strong className="text-[var(--theme-accent-ink)]">

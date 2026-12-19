@@ -12,8 +12,13 @@ import {
   Shield,
   Users,
 } from "lucide-react";
+import { useTheme } from "@/components/ThemeProvider";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { MIN_PLAYERS, validateStartGame } from "@/lib/gameLogic";
+import {
+  getThemeDisplayCopy,
+  localizeSystemTextForTheme,
+} from "@/lib/roles";
 import { Player, Room, RoomSettings } from "@/types/game";
 
 interface LobbyViewProps {
@@ -43,6 +48,8 @@ export function LobbyView({
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
 
+  const { theme } = useTheme();
+  const copy = getThemeDisplayCopy(theme);
   const validationError = validateStartGame(players, room.settings);
 
   const handleCopyCode = async () => {
@@ -288,7 +295,7 @@ export function LobbyView({
         {/* Role Toggles */}
         <div className="space-y-2.5">
           <SettingToggleRow
-            title="الطبيبة (حماية ليلية)"
+            title={copy.doctorToggleTitleAr}
             description="تحمي لاعباً واحداً كل ليلة، ويمكنها حماية نفسها مرة واحدة فقط."
             checked={room.settings.enableDoctor}
             disabled={!isHost}
@@ -297,8 +304,8 @@ export function LobbyView({
           />
 
           <SettingToggleRow
-            title="المحقق (فحص الانتماء)"
-            description="يكشف فوراً إن كان المشتبه به من عصابة بابلو أم بريئاً."
+            title={copy.detectiveToggleTitleAr}
+            description={copy.detectiveToggleDescAr}
             checked={room.settings.enableDetective}
             disabled={!isHost}
             accent="sky"
@@ -315,8 +322,8 @@ export function LobbyView({
           />
 
           <SettingToggleRow
-            title="اثنين بابلو (Double Pablo)"
-            description="قائدان في العصابة يتشاركان الرؤية والتنسيق الليلي (مُوصى به لـ 7+ لاعبين)."
+            title={copy.doublePabloTitleAr}
+            description={copy.doublePabloDescAr}
             checked={room.settings.doublePablo}
             disabled={!isHost}
             accent="crimson"
@@ -344,7 +351,7 @@ export function LobbyView({
             {validationError && (
               <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-extrabold text-amber-900">
                 <Shield className="h-4 w-4 shrink-0 text-amber-700" />
-                <span>{validationError}</span>
+                <span>{localizeSystemTextForTheme(validationError, theme)}</span>
               </div>
             )}
             {startError && (

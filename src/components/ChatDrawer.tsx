@@ -11,6 +11,8 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
+import { useTheme } from "@/components/ThemeProvider";
+import { localizeSystemTextForTheme } from "@/lib/roles";
 import { ChatMessage } from "@/types/game";
 
 interface ChatDrawerProps {
@@ -47,6 +49,7 @@ export function ChatDrawer({
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const { theme } = useTheme();
 
   useEffect(() => {
     if (open) {
@@ -152,7 +155,9 @@ export function ChatDrawer({
                       </span>
                       <span>{formatTime(msg.createdAt)}</span>
                     </div>
-                    <p className="font-bold">{msg.text}</p>
+                    <p className="font-bold">
+                      {localizeSystemTextForTheme(msg.text, theme)}
+                    </p>
                   </div>
                 );
               }

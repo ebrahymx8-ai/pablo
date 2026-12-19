@@ -18,6 +18,7 @@ import { NightPhaseView } from "@/components/NightPhaseView";
 import { PabloLogo } from "@/components/PabloLogo";
 import { RoleGuideModal } from "@/components/RoleGuideModal";
 import { SecretRoleCard } from "@/components/SecretRoleCard";
+import { useTheme } from "@/components/ThemeProvider";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { PlayersGrid } from "@/components/PlayersGrid";
 import { VotingPhaseView } from "@/components/VotingPhaseView";
@@ -47,6 +48,7 @@ import { NightActionType, RoomSettings } from "@/types/game";
 export function RoomClient() {
   const params = useParams<{ code: string }>();
   const router = useRouter();
+  const { theme } = useTheme();
   const roomCode = normalizeRoomCode(params?.code ?? "");
 
   const [playerId, setPlayerId] = useState<string | null>(null);
@@ -106,9 +108,10 @@ export function RoomClient() {
     return canPlayerSpeakAndChat(
       room.phase,
       currentPlayer.isAlive,
-      room.silencedPlayerId === currentPlayer.id
+      room.silencedPlayerId === currentPlayer.id,
+      theme
     );
-  }, [room, currentPlayer]);
+  }, [room, currentPlayer, theme]);
 
   // Multi-party WebRTC Voice & Video mesh (only active once player is inside the room)
   const commEpochKey = `${room?.phase ?? "none"}_${room?.round ?? 0}_${commStatus.allowed ? "1" : "0"}`;
@@ -410,6 +413,7 @@ export function RoomClient() {
           remoteStreams={webrtc.remoteStreams}
           speakingPeers={webrtc.speakingPeers}
           silencedPlayerId={room.silencedPlayerId}
+          revealedRoles={room.revealedRoles}
         />
 
         {/* Tap-to-Reveal / Hide Secret Role Card (visible during active match & end screen) */}

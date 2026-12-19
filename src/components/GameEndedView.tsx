@@ -3,7 +3,8 @@
 import React, { useState } from "react";
 import { Crown, RotateCcw, ShieldCheck, Skull, Trophy } from "lucide-react";
 import { RoleIcon } from "@/components/RoleGuideModal";
-import { ROLE_DEFINITIONS } from "@/lib/roles";
+import { useTheme } from "@/components/ThemeProvider";
+import { getRoleDefinition, getThemeDisplayCopy } from "@/lib/roles";
 import { Player, Room } from "@/types/game";
 
 interface GameEndedViewProps {
@@ -20,6 +21,8 @@ export function GameEndedView({
   onPlayAgain,
 }: GameEndedViewProps) {
   const [resetting, setResetting] = useState(false);
+  const { theme } = useTheme();
+  const copy = getThemeDisplayCopy(theme);
   const isGangWin = room.winner === "gang";
 
   const handleReset = async () => {
@@ -63,10 +66,10 @@ export function GameEndedView({
               : "text-[var(--theme-accent-ink)]"
           }`}
         >
-          {isGangWin ? "انتصرت عصابة بابلو!" : "انتصر أهل المدينة!"}
+          {isGangWin ? copy.gangWinTitleAr : copy.townWinTitleAr}
         </h2>
         <p className="mx-auto mt-2 max-w-lg text-sm font-semibold leading-6 text-[var(--theme-ink)]">
-          {room.winReason}
+          {isGangWin ? copy.gangWinReasonAr : copy.townWinReasonAr}
         </p>
 
         {isHost && (
@@ -93,7 +96,7 @@ export function GameEndedView({
         <div className="grid gap-2.5 sm:grid-cols-2">
           {players.map((p) => {
             const roleId = room.revealedRoles[p.id] ?? "citizen";
-            const def = ROLE_DEFINITIONS[roleId];
+            const def = getRoleDefinition(roleId, theme);
             return (
               <div
                 key={p.id}

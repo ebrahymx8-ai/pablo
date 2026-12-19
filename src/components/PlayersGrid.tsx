@@ -12,7 +12,9 @@ import {
   Skull,
   Volume2,
 } from "lucide-react";
-import { Player } from "@/types/game";
+import { useTheme } from "@/components/ThemeProvider";
+import { getRoleDefinition } from "@/lib/roles";
+import { Player, RoleId } from "@/types/game";
 
 interface PlayerVoiceCardProps {
   player: Player;
@@ -21,6 +23,7 @@ interface PlayerVoiceCardProps {
   isSpeaking: boolean;
   isSilenced: boolean;
   isCompact: boolean;
+  revealedRoleName?: string | null;
 }
 
 function getInitials(name: string): string {
@@ -38,6 +41,7 @@ function PlayerVoiceCard({
   isSpeaking,
   isSilenced,
   isCompact,
+  revealedRoleName,
 }: PlayerVoiceCardProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -118,11 +122,16 @@ function PlayerVoiceCard({
       </div>
 
       {/* Nameplate */}
-      <div className="flex w-full items-center justify-center gap-1">
-        <span className="truncate text-[11px] font-extrabold text-[var(--theme-ink)]">
+      <div className="flex w-full flex-col items-center justify-center">
+        <span className="max-w-full truncate text-[11px] font-extrabold text-[var(--theme-ink)]">
           {player.name}
           {isLocal ? " (أنت)" : ""}
         </span>
+        {revealedRoleName && (
+          <span className="max-w-full truncate text-[9px] font-extrabold text-[var(--theme-primary-ink)]">
+            {revealedRoleName}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -134,6 +143,7 @@ interface PlayersGridProps {
   remoteStreams: Record<string, MediaStream>;
   speakingPeers: Record<string, boolean>;
   silencedPlayerId: string | null;
+  revealedRoles?: Record<string, RoleId>;
 }
 
 export function PlayersGrid({
@@ -142,9 +152,11 @@ export function PlayersGrid({
   remoteStreams,
   speakingPeers,
   silencedPlayerId,
+  revealedRoles,
 }: PlayersGridProps) {
   const [viewMode, setViewMode] = useState<"strip" | "grid">("strip");
   const [collapsed, setCollapsed] = useState(false);
+  const { theme } = useTheme();
 
   return (
     <section className="pablo-card rounded-2xl p-3">
@@ -208,6 +220,10 @@ export function PlayersGrid({
           {players.map((player) => {
             const isLocal = player.id === localPlayerId;
             const stream = isLocal ? null : (remoteStreams[player.id] ?? null);
+            const revealedId = revealedRoles?.[player.id];
+            const revealedRoleName = revealedId
+              ? getRoleDefinition(revealedId, theme).nameAr
+              : null;
             return (
               <PlayerVoiceCard
                 key={player.id}
@@ -217,6 +233,7 @@ export function PlayersGrid({
                 isSpeaking={Boolean(speakingPeers[player.id])}
                 isSilenced={silencedPlayerId === player.id}
                 isCompact={viewMode === "strip"}
+                revealedRoleName={revealedRoleName}
               />
             );
           })}

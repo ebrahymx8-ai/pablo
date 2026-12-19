@@ -15,8 +15,9 @@ import {
   Shuffle,
   Skull,
 } from "lucide-react";
+import { useTheme } from "@/components/ThemeProvider";
 import { formatSecondsArabic } from "@/lib/gameLogic";
-import { ROLE_DEFINITIONS } from "@/lib/roles";
+import { getRoleDefinition, getThemeDisplayCopy } from "@/lib/roles";
 import {
   GangNightDoc,
   NightAction,
@@ -75,9 +76,11 @@ export function NightPhaseView({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const { theme } = useTheme();
+  const copy = getThemeDisplayCopy(theme);
   const livingPlayers = players.filter((p) => p.isAlive);
   const role = assignment?.role ?? "citizen";
-  const roleDef = ROLE_DEFINITIONS[role];
+  const roleDef = getRoleDefinition(role, theme);
 
   const currentRoundInvestigation = assignment?.investigationHistory?.find(
     (item) => item.round === room.round
@@ -259,8 +262,8 @@ export function NightPhaseView({
                 }`}
               >
                 {currentRoundInvestigation.result === "gang"
-                  ? "عصابة بابلو!"
-                  : "بريء"}
+                  ? `${copy.gangTeamAr}!`
+                  : copy.innocentVerdictAr}
               </div>
             </div>
           ) : (
@@ -317,13 +320,13 @@ export function NightPhaseView({
             <div className="rounded-2xl border border-[var(--theme-primary-border)] bg-[var(--theme-primary-soft)] p-3.5">
               <div className="flex items-center gap-2 text-xs font-extrabold text-[var(--theme-primary-ink)]">
                 <ShieldAlert className="h-4 w-4 shrink-0" />
-                تنسيق وضع «اثنين بابلو»
+                {copy.doublePabloBannerTitleAr}
               </div>
               {partnerProposals.length > 0 ? (
                 <div className="mt-1.5 space-y-1 text-xs text-[var(--theme-ink)]">
                   {partnerProposals.map((prop) => (
                     <div key={prop.pabloId}>
-                      بابلو الشريك ({prop.pabloName}) اختار:{" "}
+                      {copy.doublePabloPartnerLabelAr} ({prop.pabloName}) اختار:{" "}
                       <strong className="text-[var(--theme-primary-ink)]">
                         {prop.targetName}
                       </strong>{" "}
@@ -333,8 +336,7 @@ export function NightPhaseView({
                 </div>
               ) : (
                 <p className="mt-1 text-xs text-[var(--theme-ink-muted)]">
-                  شريكك «بابلو» لم يختر هدفاً بعد. اختيارك يظهر له فوراً للتنسيق
-                  على ضحية واحدة.
+                  {copy.doublePabloWaitingAr}
                 </p>
               )}
             </div>
@@ -417,7 +419,7 @@ export function NightPhaseView({
                 }
               } else if (role === "detective" && isSelf) {
                 disabled = true;
-                helperNote = "أنت المحقق";
+                helperNote = copy.detectiveSelfNoteAr;
               } else if (role === "con_artist" && isSelf) {
                 disabled = true;
                 helperNote = "أنت المحتال";

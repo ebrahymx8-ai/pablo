@@ -10,8 +10,9 @@ import {
   Users,
   Vote,
 } from "lucide-react";
+import { useTheme } from "@/components/ThemeProvider";
 import { formatSecondsArabic } from "@/lib/gameLogic";
-import { ROLE_DEFINITIONS } from "@/lib/roles";
+import { getRoleDefinition, getThemeDisplayCopy } from "@/lib/roles";
 import { Player, Room } from "@/types/game";
 
 interface DayDiscussionViewProps {
@@ -32,6 +33,8 @@ export function DayDiscussionView({
   onEndDiscussionEarly,
 }: DayDiscussionViewProps) {
   const [transitioning, setTransitioning] = useState(false);
+  const { theme } = useTheme();
+  const copy = getThemeDisplayCopy(theme);
 
   const summary = room.lastNightSummary;
   const livingPlayers = players.filter((p) => p.isAlive);
@@ -106,7 +109,7 @@ export function DayDiscussionView({
                   <p className="mt-0.5 text-xs font-bold text-[var(--theme-ink)]">
                     دوره الحقيقي كان:{" "}
                     <span className="text-[var(--theme-accent-ink)]">
-                      {ROLE_DEFINITIONS[summary.eliminatedRole].nameAr}
+                      {getRoleDefinition(summary.eliminatedRole, theme).nameAr}
                     </span>
                   </p>
                 )}
@@ -119,10 +122,10 @@ export function DayDiscussionView({
               </div>
               <div>
                 <h3 className="text-base font-black text-emerald-900">
-                  الطبيبة أنقذت الضحية الليلة!
+                  {copy.doctorSavedHeadlineAr}
                 </h3>
                 <p className="text-xs font-semibold text-emerald-800">
-                  لم يفقد أهل المدينة أي لاعب هذا الصباح.
+                  {copy.doctorSavedSubAr}
                 </p>
               </div>
             </div>
@@ -157,7 +160,7 @@ export function DayDiscussionView({
       <div className="pablo-card rounded-3xl p-5">
         <h3 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-[var(--theme-primary-ink)]">
           <Users className="h-4 w-4" />
-          حالة لاعبي المدينة ({livingPlayers.length} أحياء)
+          {copy.rosterHeadingAr} ({livingPlayers.length} أحياء)
         </h3>
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -204,7 +207,7 @@ export function DayDiscussionView({
                     <span>{p.name}</span>
                     {revealed && (
                       <span className="no-underline text-[10px] font-extrabold text-[var(--theme-accent-ink)]">
-                        ({ROLE_DEFINITIONS[revealed].nameAr})
+                        ({getRoleDefinition(revealed, theme).nameAr})
                       </span>
                     )}
                   </span>
