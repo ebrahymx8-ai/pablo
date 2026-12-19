@@ -38,7 +38,7 @@ export const viewport: Viewport = {
   userScalable: false,
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('pablo_theme_v1');if(t==='cartel-light'||t==='girls-pink-light'||t==='boys-noir-gold-light'){document.documentElement.setAttribute('data-theme',t);}else{document.documentElement.setAttribute('data-theme','cartel-light');}}catch(e){document.documentElement.setAttribute('data-theme','cartel-light');}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('pablo_theme_v1');if(t==='cartel-light'||t==='girls-pink-light'||t==='boys-noir-gold-light'||t==='village'){document.documentElement.setAttribute('data-theme',t);}else{document.documentElement.setAttribute('data-theme','cartel-light');}}catch(e){document.documentElement.setAttribute('data-theme','cartel-light');}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

@@ -192,8 +192,70 @@ const GIRLS_PINK_ROLE_OVERRIDES: Record<RoleId, Partial<RoleDefinition>> = {
   },
 };
 
+const VILLAGE_ROLE_OVERRIDES: Record<RoleId, Partial<RoleDefinition>> = {
+  pablo: {
+    nameAr: "الذئب",
+    subtitleAr: "صيّاد الليل",
+    teamLabelAr: "عصابة الذئب",
+    shortAbilityAr:
+      "تستيقظ في الليل لاختيار لاعب واحد لافتراسه وإخراجه من القرية.",
+    fullDescriptionAr:
+      "ذئب الصحراء المفترس. يستيقظ كل ليلة ليختار ضحية واحدة لإخراجها من القرية. في وضع (ذئبان) يتشارك الذئبان الرؤية والتنسيق الليلي، وإذا أُقصي أحدهما يواصل الآخر الصيد.",
+    nightActionHintAr: "اختر الضحية التي تريد استهدافها الليلة.",
+  },
+  right_hand: {
+    nameAr: "المحرض",
+    subtitleAr: "مُثير الفتنة",
+    teamLabelAr: "عصابة الذئب",
+    shortAbilityAr:
+      "تُسكِت لاعباً واحداً في النقاش القادم، وتترقى لتصبح الذئب إذا أُقصيت جميع الذئاب.",
+    fullDescriptionAr:
+      "حليف الذئب ومثير البلبلة في القرية. يختار في الليل لاعباً لمنعه من الكلام والكتابة طوال جولة الحوار القادمة (لا يمكن إسكات نفس اللاعب ليلتين متتاليتين). إذا تم إقصاء جميع الذئاب يترقى تلقائياً ليصبح الذئب ويرث قدرة التصفية.",
+    nightActionHintAr:
+      "اختر لاعباً لإسكات صوته ومنعه من الشات في الحوار القادم.",
+  },
+  doctor: {
+    nameAr: "العشاب",
+    subtitleAr: "مداوي القرية",
+    teamLabelAr: "أهل القرية",
+    shortAbilityAr:
+      "تحمي لاعباً واحداً كل ليلة من الافتراس (يمكنك حماية نفسك مرة واحدة فقط في اللعبة).",
+    fullDescriptionAr:
+      "طبيب الأعشاب وحامي أهل القرية. يستيقظ في الليل لاختيار لاعب واحد لحمايته من هجوم الذئب. إذا وافق اختياره هدف الذئب ينجو اللاعب ويُعلن إنقاذه. يُسمح له بحماية نفسه مرة واحدة فقط طوال المباراة.",
+    nightActionHintAr: "اختر لاعباً لحمايته بعلاجك الليلة.",
+  },
+  detective: {
+    nameAr: "العمدة",
+    subtitleAr: "حامي الحقيقة",
+    teamLabelAr: "أهل القرية",
+    shortAbilityAr:
+      "تفحص لاعباً واحداً كل ليلة لتعرف فوراً إن كان من «عصابة الذئب» أم «بريئاً».",
+    fullDescriptionAr:
+      "عين الحق في القرية. يستيقظ كل ليلة للتحقيق في هوية لاعب واحد ويحصل فوراً على النتيجة: «عصابة الذئب» (الذئب أو المحرض) أو «بريء». يُحسم التحقيق على الدور الحقيقي قبل أي تبديل يجريه المحتال نهاية الليل.",
+    nightActionHintAr: "اختر لاعباً للتحقيق في هويته وكشف انتمائه فوراً.",
+  },
+  con_artist: {
+    fullDescriptionAr:
+      "ورقة الفوضى الغامضة (دور اختياري). يستيقظ ليلاً ليختار أحد خيارين: (1) تبديل دوره مع لاعب آخر فيأخذ دوره ويصبح الآخر محتالاً سراً، أو (2) تبديل الأدوار بين لاعبين آخرين دون إخطارهما. تُطبق التبديلات بصمت تام عند نهاية الليل بعد التحقيق، ويظهر المحتال «بريئاً» عند العمدة ويتبع مصير فريقه الجديد إذا بدّل دوره.",
+  },
+  citizen: {
+    nameAr: "قروي",
+    subtitleAr: "صوت القرية",
+    teamLabelAr: "أهل القرية",
+    shortAbilityAr:
+      "لا تملك قدرة ليلية؛ قوتك في الحوار وكشف التناقضات والتصويت لإقصاء الذئب وحليفه.",
+    fullDescriptionAr:
+      "العمود الفقري لأهل القرية. ينام طوال الليل بلا قدرة خاصة، ويعتمد على قوة الملاحظة والتحليل خلال الحوار النهاري واستخدام صوته بذكاء في التصويت لكشف عصابة الذئب.",
+    nightActionHintAr: "القرية نائمة... انتظر حتى يشرق الصباح.",
+  },
+};
+
 export function isGirlsPinkTheme(theme?: ThemeId | string | null): boolean {
   return theme === "girls-pink-light" || theme === "girls-pink";
+}
+
+export function isVillageTheme(theme?: ThemeId | string | null): boolean {
+  return theme === "village";
 }
 
 export function getRoleDefinition(
@@ -201,15 +263,65 @@ export function getRoleDefinition(
   theme?: ThemeId | string | null
 ): RoleDefinition {
   const base = ROLE_DEFINITIONS[role];
-  if (!isGirlsPinkTheme(theme)) return base;
-  return {
-    ...base,
-    ...GIRLS_PINK_ROLE_OVERRIDES[role],
-  };
+  if (isGirlsPinkTheme(theme)) {
+    return {
+      ...base,
+      ...GIRLS_PINK_ROLE_OVERRIDES[role],
+    };
+  }
+  if (isVillageTheme(theme)) {
+    return {
+      ...base,
+      ...VILLAGE_ROLE_OVERRIDES[role],
+    };
+  }
+  return base;
 }
 
 export function getThemeDisplayCopy(theme?: ThemeId | string | null) {
   const girls = isGirlsPinkTheme(theme);
+  const village = isVillageTheme(theme);
+
+  if (village) {
+    return {
+      isGirls: false,
+      gangTeamAr: "عصابة الذئب",
+      townTeamAr: "أهل القرية",
+      innocentVerdictAr: "بريء",
+      gangWinTitleAr: "انتصرت عصابة الذئب!",
+      townWinTitleAr: "انتصر أهل القرية!",
+      gangWinReasonAr:
+        "تساوى أو تفوّق عدد أفراد عصابة الذئب على بقية الأحياء! الذئاب تسيطر على القرية.",
+      townWinReasonAr:
+        "تم إقصاء جميع أفراد عصابة الذئب (الذئب والمحرض)! أهل القرية ينتصرون.",
+      doctorSavedHeadlineAr: "العشاب أنقذ الضحية الليلة!",
+      doctorSavedSubAr: "لم يفقد أهل القرية أي قروي هذا الصباح.",
+      silencedLockReasonAr:
+        "تم إسكاتك من المحرض لهذه الجولة! ممنوع الكلام أو الكتابة",
+      promotedBannerAr:
+        "تمت ترقيتك من المحرض إلى «الذئب» بعد إقصاء الذئاب وورثت قدرة التصفية!",
+      doublePabloTitleAr: "ذئبان (Double Pablo)",
+      doublePabloDescAr:
+        "ذئبان في العصابة يتشاركان الرؤية والتنسيق الليلي (مُوصى به لـ 7+ لاعبين).",
+      doublePabloPartnerLabelAr: "الذئب الشريك",
+      doublePabloBannerTitleAr: "تنسيق وضع «ذئبان»",
+      doublePabloWaitingAr:
+        "شريكك «الذئب» لم يختر هدفاً بعد. اختيارك يظهر له فوراً للتنسيق على ضحية واحدة.",
+      doctorToggleTitleAr: "العشاب (حماية ليلية)",
+      detectiveToggleTitleAr: "العمدة (فحص الانتماء)",
+      detectiveToggleDescAr:
+        "يكشف فوراً إن كان المشتبه به من عصابة الذئب أم بريئاً.",
+      detectiveSelfNoteAr: "أنت العمدة",
+      nightOrderHintAr:
+        "ينفّذ أصحاب القدرات أوامرهم سراً بترتيب حاسم (العمدة ثم العشاب ثم الذئب ثم المحرض ثم تبديل المحتال في نهاية الليل).",
+      townWinRuleAr:
+        "عند إقصاء جميع أفراد عصابة الذئب (كل الذئاب + المحرض).",
+      gangWinRuleAr:
+        "عندما يصبح عدد أفراد عصابة الذئب الأحياء مساوياً أو أكبر من بقية أهل القرية.",
+      rosterHeadingAr: "حالة أهل القرية",
+    };
+  }
+
   return {
     isGirls: girls,
     gangTeamAr: girls ? "عصابة إيفل كوين" : "عصابة بابلو",
@@ -272,26 +384,42 @@ export function getThemeDisplayCopy(theme?: ThemeId | string | null) {
 }
 
 /**
- * Display-only localization for Firestore system announcement strings when viewing in `girls-pink-light`.
- * Leaves persisted Firestore documents untouched.
+ * Display-only localization for Firestore system announcement strings when viewing in
+ * `girls-pink-light` or `village`. Leaves persisted Firestore documents untouched.
  */
 export function localizeSystemTextForTheme(
   text: string,
   theme?: ThemeId | string | null
 ): string {
-  if (!isGirlsPinkTheme(theme)) return text;
+  if (isGirlsPinkTheme(theme)) {
+    return text
+      .replaceAll("عصابة بابلو", "عصابة إيفل كوين")
+      .replaceAll("أهل المدينة", "الأميرات")
+      .replaceAll("المدينة تنتصر", "الأميرات ينتصرن")
+      .replaceAll("الذراع اليمين", "الوصيفة")
+      .replaceAll("الطبيبة", "رابونزل")
+      .replaceAll("المحقق", "سندريلا")
+      .replaceAll("المواطن", "الأميرة")
+      .replaceAll("دوره كان: بابلو", "دورها كان: إيفل كوين")
+      .replaceAll("(بابلو والوصيفة)", "(إيفل كوين والوصيفة)")
+      .replaceAll("اثنين بابلو", "اثنتين إيفل كوين");
+  }
 
-  return text
-    .replaceAll("عصابة بابلو", "عصابة إيفل كوين")
-    .replaceAll("أهل المدينة", "الأميرات")
-    .replaceAll("المدينة تنتصر", "الأميرات ينتصرن")
-    .replaceAll("الذراع اليمين", "الوصيفة")
-    .replaceAll("الطبيبة", "رابونزل")
-    .replaceAll("المحقق", "سندريلا")
-    .replaceAll("المواطن", "الأميرة")
-    .replaceAll("دوره كان: بابلو", "دورها كان: إيفل كوين")
-    .replaceAll("(بابلو والوصيفة)", "(إيفل كوين والوصيفة)")
-    .replaceAll("اثنين بابلو", "اثنتين إيفل كوين");
+  if (isVillageTheme(theme)) {
+    return text
+      .replaceAll("عصابة بابلو", "عصابة الذئب")
+      .replaceAll("أهل المدينة", "أهل القرية")
+      .replaceAll("المدينة تنتصر", "أهل القرية ينتصرون")
+      .replaceAll("الذراع اليمين", "المحرض")
+      .replaceAll("الطبيبة", "العشاب")
+      .replaceAll("المحقق", "العمدة")
+      .replaceAll("المواطن", "قروي")
+      .replaceAll("دوره كان: بابلو", "دوره كان: الذئب")
+      .replaceAll("(بابلو والمحرض)", "(الذئب والمحرض)")
+      .replaceAll("اثنين بابلو", "ذئبان");
+  }
+
+  return text;
 }
 
 export const PHASE_META: Record<

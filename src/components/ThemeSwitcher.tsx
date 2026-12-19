@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Palette } from "lucide-react";
+import { Palette, Volume2, VolumeX } from "lucide-react";
 import {
   THEME_OPTIONS,
   ThemeId,
@@ -13,45 +13,65 @@ interface ThemeSwitcherProps {
 }
 
 export function ThemeSwitcher({ variant = "compact" }: ThemeSwitcherProps) {
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, sfxMuted, toggleSfxMuted } = useTheme();
 
   if (variant === "compact") {
     return (
-      <div
-        className="inline-flex items-center gap-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] p-1 shadow-xs"
-        role="radiogroup"
-        aria-label="اختيار ثيم الواجهة"
-      >
-        {THEME_OPTIONS.map((opt) => {
-          const active = theme === opt.id;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              onClick={() => setTheme(opt.id as ThemeId)}
-              title={opt.labelAr}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-extrabold transition ${
-                active
-                  ? "bg-[var(--theme-primary)] text-[var(--theme-on-primary)] shadow-xs"
-                  : "text-[var(--theme-ink-muted)] hover:bg-[var(--theme-bg-subtle)] hover:text-[var(--theme-ink)]"
-              }`}
-            >
-              <span className="flex items-center -space-x-1 space-x-reverse">
-                <span
-                  className="h-2.5 w-2.5 rounded-full border border-black/20"
-                  style={{ backgroundColor: opt.swatches[1] }}
-                />
-                <span
-                  className="h-2.5 w-2.5 rounded-full border border-black/20"
-                  style={{ backgroundColor: opt.swatches[2] }}
-                />
-              </span>
-              <span className="hidden sm:inline">{opt.shortLabelAr}</span>
-            </button>
-          );
-        })}
+      <div className="inline-flex items-center gap-1">
+        <div
+          className="inline-flex items-center gap-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] p-1 shadow-xs"
+          role="radiogroup"
+          aria-label="اختيار ثيم الواجهة"
+        >
+          {THEME_OPTIONS.map((opt) => {
+            const active = theme === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setTheme(opt.id as ThemeId)}
+                title={opt.labelAr}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-extrabold transition ${
+                  active
+                    ? "bg-[var(--theme-primary)] text-[var(--theme-on-primary)] shadow-xs"
+                    : "text-[var(--theme-ink-muted)] hover:bg-[var(--theme-bg-subtle)] hover:text-[var(--theme-ink)]"
+                }`}
+              >
+                <span className="flex items-center -space-x-1 space-x-reverse">
+                  <span
+                    className="h-2.5 w-2.5 rounded-full border border-black/20"
+                    style={{ backgroundColor: opt.swatches[1] }}
+                  />
+                  <span
+                    className="h-2.5 w-2.5 rounded-full border border-black/20"
+                    style={{ backgroundColor: opt.swatches[2] }}
+                  />
+                </span>
+                <span className="hidden md:inline">{opt.shortLabelAr}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={toggleSfxMuted}
+          title={sfxMuted ? "تفعيل أصوات الثيم" : "كتم أصوات الثيم"}
+          aria-label={sfxMuted ? "تفعيل أصوات الثيم" : "كتم أصوات الثيم"}
+          className={`flex h-8 w-8 items-center justify-center rounded-xl border transition ${
+            sfxMuted
+              ? "border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] text-[var(--theme-ink-muted)]"
+              : "border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] text-[var(--theme-accent-ink)]"
+          }`}
+        >
+          {sfxMuted ? (
+            <VolumeX className="h-3.5 w-3.5" />
+          ) : (
+            <Volume2 className="h-3.5 w-3.5" />
+          )}
+        </button>
       </div>
     );
   }
@@ -63,13 +83,31 @@ export function ThemeSwitcher({ variant = "compact" }: ThemeSwitcherProps) {
           <Palette className="h-4 w-4 text-[var(--theme-primary)]" />
           مظهر الواجهة (الوضع الفاتح)
         </span>
-        <span className="text-[11px] font-bold text-[var(--theme-ink-muted)]">
-          يُحفظ تلقائياً
-        </span>
+        <button
+          type="button"
+          onClick={toggleSfxMuted}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+            sfxMuted
+              ? "border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] text-[var(--theme-ink-muted)]"
+              : "border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] text-[var(--theme-accent-ink)]"
+          }`}
+        >
+          {sfxMuted ? (
+            <>
+              <VolumeX className="h-3.5 w-3.5" />
+              <span>الصوت مكتوم</span>
+            </>
+          ) : (
+            <>
+              <Volume2 className="h-3.5 w-3.5" />
+              <span>صوت الثيم مفعل</span>
+            </>
+          )}
+        </button>
       </div>
 
       <div
-        className="grid grid-cols-1 gap-2 sm:grid-cols-3"
+        className="grid grid-cols-1 gap-2 sm:grid-cols-2"
         role="radiogroup"
         aria-label="اختيار ثيم الواجهة"
       >
