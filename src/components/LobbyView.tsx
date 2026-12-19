@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import {
+  Bot,
   Check,
   Clock,
   Copy,
@@ -10,6 +11,7 @@ import {
   Play,
   Settings2,
   Shield,
+  Trash2,
   Users,
 } from "lucide-react";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
@@ -23,6 +25,9 @@ interface LobbyViewProps {
   isHost: boolean;
   onUpdateSettings: (partial: Partial<RoomSettings>) => Promise<void>;
   onStartGame: () => Promise<void>;
+  onFillWithBots: () => Promise<void>;
+  onRemoveBots: () => Promise<void>;
+  onFillAndStartWithBots: () => Promise<void>;
 }
 
 const TIMER_PRESETS = [60, 90, 120, 180];
@@ -34,6 +39,9 @@ export function LobbyView({
   isHost,
   onUpdateSettings,
   onStartGame,
+  onFillWithBots,
+  onRemoveBots,
+  onFillAndStartWithBots,
 }: LobbyViewProps) {
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -41,9 +49,12 @@ export function LobbyView({
     String(room.settings.discussionSeconds)
   );
   const [starting, setStarting] = useState(false);
+  const [botBusy, setBotBusy] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
 
   const validationError = validateStartGame(players, room.settings);
+  const botsCount = players.filter((p) => p.isBot).length;
+  const needsMoreForSix = players.length < MIN_PLAYERS;
 
   const handleCopyCode = async () => {
     try {
@@ -81,6 +92,51 @@ export function LobbyView({
     } catch (err) {
       setStartError(
         err instanceof Error ? err.message : "تعذر بدء المباراة."
+      );
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const handleFillBots = async () => {
+    if (botBusy || !needsMoreForSix) return;
+    setBotBusy(true);
+    setStartError(null);
+    try {
+      await onFillWithBots();
+    } catch (err) {
+      setStartError(
+        err instanceof Error ? err.message : "تعذر إضافة البوتات."
+      );
+    } finally {
+      setBotBusy(false);
+    }
+  };
+
+  const handleRemoveBots = async () => {
+    if (botBusy || botsCount === 0) return;
+    setBotBusy(true);
+    setStartError(null);
+    try {
+      await onRemoveBots();
+    } catch (err) {
+      setStartError(
+        err instanceof Error ? err.message : "تعذر إزالة البوتات."
+      );
+    } finally {
+      setBotBusy(false);
+    }
+  };
+
+  const handleStartWithBots = async () => {
+    if (starting || botBusy) return;
+    setStarting(true);
+    setStartError(null);
+    try {
+      await onFillAndStartWithBots();
+    } catch (err) {
+      setStartError(
+        err instanceof Error ? err.message : "تعذر الإكمال بالبوتات وبدء المباراة."
       );
     } finally {
       setStarting(false);
@@ -174,14 +230,16 @@ export function LobbyView({
               className={`flex items-center gap-2.5 rounded-2xl border px-3 py-2.5 ${
                 p.id === currentPlayerId
                   ? "border-[var(--theme-primary-border)] bg-[var(--theme-primary-soft)]"
-                  : "border-[var(--theme-border)] bg-[var(--theme-surface-elevated)]"
+                  : p.isBot
+                    ? "border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)]/60"
+                    : "border-[var(--theme-border)] bg-[var(--theme-surface-elevated)]"
               }`}
             >
               <div
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-black text-white"
+                className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-black text-white"
                 style={{ backgroundColor: p.avatarColor }}
               >
-                {p.name.slice(0, 2)}
+                {p.isBot ? <Bot className="h-4 w-4" /> : p.name.slice(0, 2)}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1">
@@ -191,18 +249,65 @@ export function LobbyView({
                   {p.isHost && (
                     <Crown className="h-3.5 w-3.5 shrink-0 text-[var(--theme-accent-ink)]" />
                   )}
+                  {p.isBot && (
+                    <span className="shrink-0 rounded-md border border-[var(--theme-accent-border)] bg-[var(--theme-surface)] px-1.5 py-0.5 text-[9px] font-black text-[var(--theme-accent-ink)]">
+                      بوت
+                    </span>
+                  )}
                 </div>
                 <span className="text-[10px] font-semibold text-[var(--theme-ink-muted)]">
                   {p.id === currentPlayerId
                     ? "أنت"
-                    : p.isHost
-                      ? "مضيف الغرفة"
-                      : "جاهز للعب"}
+                    : p.isBot
+                      ? "لاعب آلي (صامت)"
+                      : p.isHost
+                        ? "مضيف الغرفة"
+                        : "جاهز للعب"}
                 </span>
               </div>
             </div>
           ))}
         </div>
+
+        {/* Host Bot Auto-Fill Controls */}
+        {isHost && (needsMoreForSix || botsCount > 0) && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] p-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-[var(--theme-ink)]">
+              <Bot className="h-4 w-4 shrink-0 text-[var(--theme-accent-ink)]" />
+              <span>
+                {needsMoreForSix
+                  ? `يمكنك إكمال العدد إلى ${MIN_PLAYERS} لاعبين بإضافة ${MIN_PLAYERS - players.length} بوت تلقائياً`
+                  : `يوجد ${botsCount} بوت حالياً في الغرفة`}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {needsMoreForSix && (
+                <button
+                  type="button"
+                  disabled={botBusy || starting}
+                  onClick={() => void handleFillBots()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--theme-accent)] px-3.5 py-2 text-xs font-black text-[var(--theme-on-accent)] shadow-xs transition hover:bg-[var(--theme-accent-hover)] disabled:opacity-50"
+                >
+                  <Bot className="h-3.5 w-3.5" />
+                  {botBusy ? "جاري الإضافة..." : "إكمال العدد ببوتات إلى 6"}
+                </button>
+              )}
+
+              {botsCount > 0 && (
+                <button
+                  type="button"
+                  disabled={botBusy || starting}
+                  onClick={() => void handleRemoveBots()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-extrabold text-rose-800 transition hover:bg-rose-100 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  إزالة البوتات
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Host Customization Panel */}
@@ -344,15 +449,31 @@ export function LobbyView({
                 {startError}
               </div>
             )}
-            <button
-              type="button"
-              onClick={handleStart}
-              disabled={Boolean(validationError) || starting}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--theme-primary)] px-6 py-3.5 text-base font-black text-[var(--theme-on-primary)] shadow-md transition hover:bg-[var(--theme-primary-hover)] disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              <Play className="h-5 w-5 fill-current" />
-              {starting ? "جاري توزيع الأدوار وبدء الليل..." : "ابدأ مباراة بابلو"}
-            </button>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={handleStart}
+                disabled={Boolean(validationError) || starting || botBusy}
+                className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[var(--theme-primary)] px-6 py-3.5 text-base font-black text-[var(--theme-on-primary)] shadow-md transition hover:bg-[var(--theme-primary-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <Play className="h-5 w-5 fill-current" />
+                {starting
+                  ? "جاري توزيع الأدوار وبدء الليل..."
+                  : "ابدأ مباراة بابلو"}
+              </button>
+
+              {needsMoreForSix && (
+                <button
+                  type="button"
+                  onClick={() => void handleStartWithBots()}
+                  disabled={starting || botBusy}
+                  className="flex items-center justify-center gap-2 rounded-2xl border border-[var(--theme-accent-border)] bg-[var(--theme-accent)] px-5 py-3.5 text-sm font-black text-[var(--theme-on-accent)] shadow-md transition hover:bg-[var(--theme-accent-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <Bot className="h-5 w-5" />
+                  <span>{starting ? "جاري التحضير..." : "بدء بالبوتات"}</span>
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <div className="py-2 text-center text-sm font-extrabold text-[var(--theme-accent-ink)]">

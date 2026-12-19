@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
+  Bot,
   ChevronDown,
   ChevronUp,
   Crown,
@@ -42,12 +43,13 @@ function PlayerVoiceCard({
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
-    if (!isLocal && audioRef.current && stream) {
+    if (!isLocal && !player.isBot && audioRef.current && stream) {
       audioRef.current.srcObject = stream;
     }
-  }, [isLocal, stream]);
+  }, [isLocal, player.isBot, stream]);
 
-  const activeSpeaking = isSpeaking && player.isAlive && !isSilenced;
+  const activeSpeaking =
+    !player.isBot && isSpeaking && player.isAlive && !isSilenced;
 
   return (
     <div
@@ -63,8 +65,8 @@ function PlayerVoiceCard({
               : "border-[var(--theme-border)]"
       }`}
     >
-      {/* Hidden audio element for remote WebRTC voice stream */}
-      {!isLocal && <audio ref={audioRef} autoPlay playsInline />}
+      {/* Hidden audio element ONLY for real remote WebRTC players (never bots) */}
+      {!isLocal && !player.isBot && <audio ref={audioRef} autoPlay playsInline />}
 
       {/* Top status badges */}
       <div className="flex w-full items-start justify-between gap-1">
@@ -75,6 +77,15 @@ function PlayerVoiceCard({
               title="مضيف الغرفة"
             >
               <Crown className="h-3 w-3" />
+            </span>
+          )}
+          {player.isBot && (
+            <span
+              className="inline-flex items-center gap-0.5 rounded-md border border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] px-1.5 py-0.5 text-[10px] font-black text-[var(--theme-accent-ink)]"
+              title="لاعب آلي (صامت)"
+            >
+              <Bot className="h-2.5 w-2.5" />
+              بوت
             </span>
           )}
           {!player.isAlive ? (
@@ -114,7 +125,7 @@ function PlayerVoiceCard({
         }`}
         style={{ backgroundColor: player.avatarColor }}
       >
-        {getInitials(player.name)}
+        {player.isBot ? <Bot className="h-5 w-5" /> : getInitials(player.name)}
       </div>
 
       {/* Nameplate */}

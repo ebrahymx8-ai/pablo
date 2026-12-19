@@ -110,6 +110,11 @@ export function GameEndedView({
                       <span className="truncate text-sm font-extrabold text-[var(--theme-ink)]">
                         {p.name}
                       </span>
+                      {p.isBot && (
+                        <span className="shrink-0 rounded-md border border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] px-1.5 py-0.5 text-[9px] font-black text-[var(--theme-accent-ink)]">
+                          بوت
+                        </span>
+                      )}
                       {!p.isAlive && (
                         <Skull className="h-3.5 w-3.5 shrink-0 text-rose-600" />
                       )}

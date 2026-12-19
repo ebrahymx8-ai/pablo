@@ -11,12 +11,21 @@ import {
 } from "firebase/firestore";
 import { getDb, isFirebaseConfigured } from "@/lib/firebase";
 import {
+  decideBotNightAction,
+  decideBotVoteTarget,
+  generateBotDayChatMessage,
+} from "@/lib/botEngine";
+import {
+  fetchRoomAssignmentsForHost,
   resolveDetectiveAction,
   resolveNightPhase,
   resolveVotingPhase,
+  sendBotChatMessage,
+  submitNightAction,
+  submitVote,
   transitionDiscussionToVoting,
 } from "@/lib/gameService";
-import { isGangRole } from "@/lib/roles";
+import { isGangRole, ROLE_DEFINITIONS } from "@/lib/roles";
 import {
   ChatMessage,
   GangNightDoc,
@@ -64,6 +73,19 @@ export function useRoomState(
 
   const resolvingKeyRef = useRef<string | null>(null);
   const detectiveResolvedRoundRef = useRef<number>(0);
+  const botNightRoundRef = useRef<number>(0);
+  const botChatRoundRef = useRef<number>(0);
+  const botVoteRoundRef = useRef<number>(0);
+  const latestRoomRef = useRef<Room | null>(null);
+  const latestPlayersRef = useRef<Player[]>([]);
+
+  useEffect(() => {
+    latestRoomRef.current = room;
+  }, [room]);
+
+  useEffect(() => {
+    latestPlayersRef.current = players;
+  }, [players]);
 
   // 1) Room, Players, and Messages subscriptions
   useEffect(() => {
@@ -420,6 +442,169 @@ export function useRoomState(
     effectiveVotes,
     remainingSeconds,
   ]);
+
+  // 9) Host-driven AI Bot Automation (Night actions, Day spontaneous chat, and Voting)
+  // Depends only on [isHost, roomCode, roomPhase, roomRound] so timers aren't canceled by unrelated room updates.
+  useEffect(() => {
+    const currentRoom = latestRoomRef.current;
+    const currentPlayers = latestPlayersRef.current;
+    if (!isHost || !currentRoom || roomRound <= 0 || currentPlayers.length === 0) {
+      return;
+    }
+
+    const livingBots = currentPlayers.filter((p) => p.isBot && p.isAlive);
+    if (livingBots.length === 0) return;
+
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    let cancelled = false;
+
+    // 9a) Bot Night Actions
+    if (roomPhase === "night" && botNightRoundRef.current !== roomRound) {
+      botNightRoundRef.current = roomRound;
+
+      void fetchRoomAssignmentsForHost(roomCode)
+        .then((allAssignments) => {
+          if (cancelled) return;
+          const activeRoom = latestRoomRef.current ?? currentRoom;
+          const activePlayers = latestPlayersRef.current;
+          const activeBots = activePlayers.filter((p) => p.isBot && p.isAlive);
+
+          activeBots.forEach((bot, idx) => {
+            const assign = allAssignments[bot.id];
+            if (!assign || !ROLE_DEFINITIONS[assign.role].hasNightAction) {
+              return;
+            }
+            const decision = decideBotNightAction({
+              bot,
+              assignment: assign,
+              allPlayers: activePlayers,
+              allAssignments,
+              room: activeRoom,
+            });
+            if (!decision) return;
+
+            const delayMs = 1400 + idx * 550;
+            const t = setTimeout(() => {
+              if (cancelled) return;
+              const liveRoom = latestRoomRef.current;
+              if (
+                !liveRoom ||
+                liveRoom.phase !== "night" ||
+                liveRoom.round !== roomRound
+              ) {
+                return;
+              }
+              void submitNightAction(roomCode, {
+                round: roomRound,
+                playerId: bot.id,
+                playerName: bot.name,
+                role: assign.role,
+                actionType: decision.actionType,
+                targetId: decision.targetId,
+                targetName: decision.targetName,
+                secondTargetId: decision.secondTargetId ?? null,
+              }).catch((err) => {
+                console.error("Bot night action error:", err);
+              });
+            }, delayMs);
+            timers.push(t);
+          });
+        })
+        .catch((err) => {
+          console.error("Failed to fetch assignments for bots:", err);
+          botNightRoundRef.current = 0;
+        });
+    }
+
+    // 9b) Bot Day Discussion Spontaneous Chat (strictly excludes silenced & eliminated bots)
+    if (
+      roomPhase === "day_discussion" &&
+      botChatRoundRef.current !== roomRound
+    ) {
+      botChatRoundRef.current = roomRound;
+      const speakingBots = livingBots.filter(
+        (b) => b.id !== currentRoom.silencedPlayerId
+      );
+      if (speakingBots.length > 0) {
+        const shuffled = [...speakingBots].sort(() => Math.random() - 0.5);
+        const chosenBots = shuffled.slice(0, Math.min(3, shuffled.length));
+        const usedMessages = new Set<string>();
+        const livingAll = currentPlayers.filter((p) => p.isAlive);
+
+        chosenBots.forEach((bot, idx) => {
+          const text = generateBotDayChatMessage({
+            bot,
+            livingPlayers: livingAll,
+            room: currentRoom,
+            usedMessages,
+          });
+          usedMessages.add(text);
+
+          const delayMs = 2600 + idx * 3200;
+          const t = setTimeout(() => {
+            if (cancelled) return;
+            const liveRoom = latestRoomRef.current;
+            if (
+              !liveRoom ||
+              liveRoom.phase !== "day_discussion" ||
+              liveRoom.round !== roomRound
+            ) {
+              return;
+            }
+            void sendBotChatMessage(roomCode, liveRoom, bot, text).catch(
+              () => {}
+            );
+          }, delayMs);
+          timers.push(t);
+        });
+      }
+    }
+
+    // 9c) Bot Voting (all living bots vote randomly for another living player, never themselves)
+    if (roomPhase === "voting" && botVoteRoundRef.current !== roomRound) {
+      botVoteRoundRef.current = roomRound;
+
+      livingBots.forEach((bot, idx) => {
+        const targetId = decideBotVoteTarget(bot, currentPlayers);
+        if (!targetId) return;
+
+        const delayMs = 1500 + idx * 500;
+        const t = setTimeout(() => {
+          if (cancelled) return;
+          const liveRoom = latestRoomRef.current;
+          if (
+            !liveRoom ||
+            liveRoom.phase !== "voting" ||
+            liveRoom.round !== roomRound
+          ) {
+            return;
+          }
+          void submitVote(roomCode, roomRound, bot.id, targetId).catch(
+            (err) => {
+              console.error("Bot vote error:", err);
+            }
+          );
+        }, delayMs);
+        timers.push(t);
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      timers.forEach((t) => clearTimeout(t));
+    };
+  }, [isHost, roomCode, roomPhase, roomRound]);
+
+  // Reset bot automation round guards when returning to lobby
+  useEffect(() => {
+    if (room?.phase === "lobby") {
+      botNightRoundRef.current = 0;
+      botChatRoundRef.current = 0;
+      botVoteRoundRef.current = 0;
+      resolvingKeyRef.current = null;
+      detectiveResolvedRoundRef.current = 0;
+    }
+  }, [room?.phase]);
 
   const currentPlayer = useMemo(
     () => players.find((p) => p.id === playerId) ?? null,

@@ -26,8 +26,11 @@ import { useWebRTC } from "@/hooks/useWebRTC";
 import { resolvePlayerIdentity } from "@/lib/firebase";
 import { normalizeRoomCode } from "@/lib/gameLogic";
 import {
+  fillAndStartWithBots,
+  fillRoomWithBots,
   joinRoom,
   leaveRoom,
+  removeAllBots,
   resetRoomToLobby,
   sendChatMessage,
   startGame,
@@ -167,6 +170,21 @@ export function RoomClient() {
   const handleStartGame = useCallback(async () => {
     if (!playerId) return;
     await startGame(roomCode, playerId);
+  }, [roomCode, playerId]);
+
+  const handleFillWithBots = useCallback(async () => {
+    if (!playerId) return;
+    await fillRoomWithBots(roomCode, playerId);
+  }, [roomCode, playerId]);
+
+  const handleRemoveBots = useCallback(async () => {
+    if (!playerId) return;
+    await removeAllBots(roomCode, playerId);
+  }, [roomCode, playerId]);
+
+  const handleFillAndStartWithBots = useCallback(async () => {
+    if (!playerId) return;
+    await fillAndStartWithBots(roomCode, playerId);
   }, [roomCode, playerId]);
 
   const handleNightSubmit = useCallback(
@@ -425,6 +443,9 @@ export function RoomClient() {
             isHost={isHost}
             onUpdateSettings={handleUpdateSettings}
             onStartGame={handleStartGame}
+            onFillWithBots={handleFillWithBots}
+            onRemoveBots={handleRemoveBots}
+            onFillAndStartWithBots={handleFillAndStartWithBots}
           />
         )}
 
