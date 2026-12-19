@@ -1,3 +1,9 @@
+export type ThemeId =
+  | "cartel-light"
+  | "girls-pink-light"
+  | "boys-noir-gold-light"
+  | "village";
+
 export type RoleId =
   | "pablo"
   | "right_hand"
@@ -158,6 +164,7 @@ export interface RoundHistoryEntry {
 export interface Room {
   code: string;
   hostId: string;
+  theme?: ThemeId;
   phase: GamePhase;
   round: number;
   settings: RoomSettings;

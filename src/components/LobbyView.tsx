@@ -8,14 +8,14 @@ import {
   Crown,
   Link2,
   MoonStar,
+  Palette,
   Play,
   Settings2,
   Shield,
   Users,
   Vote,
 } from "lucide-react";
-import { useTheme } from "@/components/ThemeProvider";
-import { ThemeSwitcher } from "@/components/ThemeSwitcher";
+import { THEME_OPTIONS, useTheme } from "@/components/ThemeProvider";
 import { MIN_PLAYERS, validateStartGame } from "@/lib/gameLogic";
 import {
   getThemeDisplayCopy,
@@ -53,6 +53,8 @@ export function LobbyView({
   const [startError, setStartError] = useState<string | null>(null);
 
   const { theme } = useTheme();
+  const activeThemeMeta =
+    THEME_OPTIONS.find((opt) => opt.id === theme) ?? THEME_OPTIONS[0];
   const copy = getThemeDisplayCopy(theme);
   const validationError = validateStartGame(players, room.settings);
 
@@ -157,8 +159,27 @@ export function LobbyView({
         </div>
       </div>
 
-      {/* In-Lobby Theme Selector */}
-      <ThemeSwitcher variant="full" />
+      {/* Locked Room Theme Badge (read-only inside room) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-surface)] px-4 py-2.5 text-xs shadow-xs">
+        <div className="flex items-center gap-2 font-extrabold text-[var(--theme-ink)]">
+          <Palette className="h-4 w-4 text-[var(--theme-primary)]" />
+          <span>ثيم الغرفة: {activeThemeMeta.labelAr}</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="text-[11px] font-semibold text-[var(--theme-ink-muted)]">
+            مقفول عند الإنشاء
+          </span>
+          <span className="flex items-center gap-0.5">
+            {activeThemeMeta.swatches.map((color, idx) => (
+              <span
+                key={`room_swatch_${idx}`}
+                className="h-3 w-3 rounded-full border border-black/15"
+                style={{ backgroundColor: color }}
+              />
+            ))}
+          </span>
+        </div>
+      </div>
 
       {/* Players Roster */}
       <div className="pablo-card rounded-3xl p-5">

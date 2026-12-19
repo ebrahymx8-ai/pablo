@@ -39,9 +39,21 @@ import {
   Room,
   RoomSettings,
   RoundHistoryEntry,
+  ThemeId,
   VoteRecord,
   VotingSummary,
 } from "@/types/game";
+
+const VALID_THEMES: ReadonlySet<ThemeId> = new Set([
+  "cartel-light",
+  "girls-pink-light",
+  "boys-noir-gold-light",
+  "village",
+]);
+
+function sanitizeRoomTheme(theme?: ThemeId): ThemeId {
+  return theme && VALID_THEMES.has(theme) ? theme : "cartel-light";
+}
 
 function upsertRoundHistory(
   existing: RoundHistoryEntry[] | undefined,
@@ -92,7 +104,8 @@ export async function addSystemMessage(
 
 export async function createRoom(
   hostId: string,
-  hostName: string
+  hostName: string,
+  theme: ThemeId = "cartel-light"
 ): Promise<string> {
   const trimmedName = hostName.trim();
   if (trimmedName.length < 2 || trimmedName.length > 20) {
@@ -116,9 +129,11 @@ export async function createRoom(
   }
 
   const now = Date.now();
+  const lockedTheme = sanitizeRoomTheme(theme);
   const roomData: Room = {
     code,
     hostId,
+    theme: lockedTheme,
     phase: "lobby",
     round: 0,
     settings: { ...DEFAULT_ROOM_SETTINGS },
@@ -296,6 +311,34 @@ export async function updateRoomSettings(
   roomCode: string,
   settings: Partial<RoomSettings>
 ): Promise<void> {
+  // Room `theme` is strictly immutable after room creation and can never be modified via settings updates.
+  const safeSettings: Partial<RoomSettings> = {
+    ...(typeof settings.discussionSeconds === "number"
+      ? { discussionSeconds: settings.discussionSeconds }
+      : {}),
+    ...(typeof settings.nightSeconds === "number"
+      ? { nightSeconds: settings.nightSeconds }
+      : {}),
+    ...(typeof settings.votingSeconds === "number"
+      ? { votingSeconds: settings.votingSeconds }
+      : {}),
+    ...(typeof settings.enableDoctor === "boolean"
+      ? { enableDoctor: settings.enableDoctor }
+      : {}),
+    ...(typeof settings.enableDetective === "boolean"
+      ? { enableDetective: settings.enableDetective }
+      : {}),
+    ...(typeof settings.enableConArtist === "boolean"
+      ? { enableConArtist: settings.enableConArtist }
+      : {}),
+    ...(typeof settings.doublePablo === "boolean"
+      ? { doublePablo: settings.doublePablo }
+      : {}),
+    ...(typeof settings.revealRoleOnElimination === "boolean"
+      ? { revealRoleOnElimination: settings.revealRoleOnElimination }
+      : {}),
+  };
+
   const db = getDb();
   const roomRef = doc(db, "rooms", roomCode);
   await runTransaction(db, async (tx) => {
@@ -306,7 +349,7 @@ export async function updateRoomSettings(
     tx.update(roomRef, {
       settings: {
         ...room.settings,
-        ...settings,
+        ...safeSettings,
       },
     });
   });

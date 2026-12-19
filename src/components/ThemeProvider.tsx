@@ -5,18 +5,13 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useState,
   useSyncExternalStore,
 } from "react";
-import {
-  playDesertThemeSound,
-  stopDesertThemeSound,
-} from "@/lib/themeSound";
+import { playThemeSelectSound, stopThemeSound } from "@/lib/themeSound";
+import type { ThemeId } from "@/types/game";
 
-export type ThemeId =
-  | "cartel-light"
-  | "girls-pink-light"
-  | "boys-noir-gold-light"
-  | "village";
+export type { ThemeId };
 
 export const DEFAULT_THEME: ThemeId = "cartel-light";
 export const THEME_STORAGE_KEY = "pablo_theme_v1";
@@ -42,7 +37,7 @@ export const THEME_OPTIONS: ThemeMeta[] = [
     id: "girls-pink-light",
     labelAr: "بنات وردي",
     shortLabelAr: "بنات وردي",
-    descriptionAr: "وردي فاتح ناعم مع بطاقات بيضاء ولمسات توتية",
+    descriptionAr: "وردي فاتح ناعم بطابع أميرات (إيفل كوين، الوصيفة، سندريلا، رابونزل)",
     swatches: ["#FFF5F8", "#BE185D", "#F472B6"],
   },
   {
@@ -127,6 +122,7 @@ function subscribeSfxMuted(listener: () => void): () => void {
 interface ThemeContextValue {
   theme: ThemeId;
   setTheme: (next: ThemeId) => void;
+  setRoomThemeOverride: (roomTheme: ThemeId | null) => void;
   sfxMuted: boolean;
   toggleSfxMuted: () => void;
 }
@@ -134,12 +130,13 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue>({
   theme: DEFAULT_THEME,
   setTheme: () => {},
+  setRoomThemeOverride: () => {},
   sfxMuted: false,
   toggleSfxMuted: () => {},
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const theme = useSyncExternalStore(
+  const storedTheme = useSyncExternalStore(
     subscribeTheme,
     readStoredTheme,
     () => DEFAULT_THEME
@@ -151,15 +148,22 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     () => false
   );
 
+  // When inside a room, Firestore `room.theme` takes strict precedence for every player
+  const [roomThemeOverride, setRoomThemeOverrideState] =
+    useState<ThemeId | null>(null);
+
+  const effectiveTheme = roomThemeOverride ?? storedTheme;
+
   // Sync data-theme attribute on <html> without page reload
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
-  }, [theme]);
+    document.documentElement.setAttribute("data-theme", effectiveTheme);
+  }, [effectiveTheme]);
 
   const setTheme = useCallback(
     (next: ThemeId) => {
       if (!isValidTheme(next)) return;
-      const prev = readStoredTheme();
+      // Never allow manual theme changes while locked inside a room
+      if (roomThemeOverride !== null) return;
       try {
         window.localStorage.setItem(THEME_STORAGE_KEY, next);
       } catch {
@@ -168,15 +172,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       document.documentElement.setAttribute("data-theme", next);
       themeListeners.forEach((l) => l());
 
-      // Play short desert ambiance sound ONLY when switching to `village` (and not muted)
-      if (next === "village" && prev !== "village") {
-        playDesertThemeSound(readStoredSfxMuted());
-      } else if (next !== "village") {
-        stopDesertThemeSound();
-      }
+      // Play dedicated per-theme preview sound on Create Room selection
+      playThemeSelectSound(next, readStoredSfxMuted());
     },
-    []
+    [roomThemeOverride]
   );
+
+  const setRoomThemeOverride = useCallback((roomTheme: ThemeId | null) => {
+    setRoomThemeOverrideState(
+      roomTheme && isValidTheme(roomTheme) ? roomTheme : null
+    );
+  }, []);
 
   const toggleSfxMuted = useCallback(() => {
     const nextMuted = !readStoredSfxMuted();
@@ -186,14 +192,20 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       // Ignore storage failures
     }
     if (nextMuted) {
-      stopDesertThemeSound();
+      stopThemeSound();
     }
     sfxListeners.forEach((l) => l());
   }, []);
 
   return (
     <ThemeContext.Provider
-      value={{ theme, setTheme, sfxMuted, toggleSfxMuted }}
+      value={{
+        theme: effectiveTheme,
+        setTheme,
+        setRoomThemeOverride,
+        sfxMuted,
+        toggleSfxMuted,
+      }}
     >
       {children}
     </ThemeContext.Provider>

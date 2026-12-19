@@ -46,10 +46,13 @@ service cloud.firestore {
       allow read: if isSignedIn();
       // Any authenticated user can create a room where they are the host
       allow create: if isSignedIn() && request.resource.data.hostId == request.auth.uid;
-      // Only the host can update phase/settings/results, or transfer host on leave
-      allow update: if isHost(roomCode) || (
-        isPlayerInRoom(roomCode) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hostId'])
+      // Only the host can update phase/settings/results, or transfer host on leave.
+      // Room `theme` is strictly immutable once the room is created.
+      allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(['theme']) && (
+        isHost(roomCode) || (
+          isPlayerInRoom(roomCode) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hostId'])
+        )
       );
       allow delete: if isHost(roomCode);
 

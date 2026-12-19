@@ -29,8 +29,7 @@ import { PabloLogo } from "@/components/PabloLogo";
 import { RoleGuideModal } from "@/components/RoleGuideModal";
 import { RoundHistoryDrawer } from "@/components/RoundHistoryDrawer";
 import { SecretRoleCard } from "@/components/SecretRoleCard";
-import { useTheme } from "@/components/ThemeProvider";
-import { ThemeSwitcher } from "@/components/ThemeSwitcher";
+import { isValidTheme, useTheme } from "@/components/ThemeProvider";
 import { PlayersGrid } from "@/components/PlayersGrid";
 import { VotingPhaseView } from "@/components/VotingPhaseView";
 import { useRoomState } from "@/hooks/useRoomState";
@@ -67,7 +66,7 @@ import { NightActionType, RoomSettings } from "@/types/game";
 export function RoomClient() {
   const params = useParams<{ code: string }>();
   const router = useRouter();
-  const { theme, sfxMuted, toggleSfxMuted } = useTheme();
+  const { theme, setRoomThemeOverride, sfxMuted, toggleSfxMuted } = useTheme();
   const roomCode = normalizeRoomCode(params?.code ?? "");
 
   const [playerId, setPlayerId] = useState<string | null>(null);
@@ -123,6 +122,22 @@ export function RoomClient() {
 
   const isInRoom = Boolean(currentPlayer);
   const isHost = Boolean(room && playerId && room.hostId === playerId);
+
+  // Sync room theme from Firestore for ALL players (Host + Guests) automatically; clear on leave/unmount
+  const syncedRoomTheme = room?.theme ?? null;
+  useEffect(() => {
+    if (syncedRoomTheme && isValidTheme(syncedRoomTheme)) {
+      setRoomThemeOverride(syncedRoomTheme);
+    } else if (room) {
+      setRoomThemeOverride("cartel-light");
+    }
+  }, [syncedRoomTheme, room, setRoomThemeOverride]);
+
+  useEffect(() => {
+    return () => {
+      setRoomThemeOverride(null);
+    };
+  }, [setRoomThemeOverride]);
 
   // Strict Phase & Silence Lock calculation
   const commStatus = useMemo(() => {
@@ -479,7 +494,6 @@ export function RoomClient() {
           </span>
 
           <div className="flex items-center gap-1.5">
-            <ThemeSwitcher variant="compact" showSoundToggle={false} />
             <button
               type="button"
               onClick={toggleSfxMuted}

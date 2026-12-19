@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { PabloLogo } from "@/components/PabloLogo";
 import { RoleGuideContent, RoleGuideModal } from "@/components/RoleGuideModal";
+import { useTheme } from "@/components/ThemeProvider";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { isFirebaseConfigured, resolvePlayerIdentity } from "@/lib/firebase";
 import { normalizeRoomCode } from "@/lib/gameLogic";
@@ -24,6 +25,7 @@ import {
 
 export function HomeClient() {
   const router = useRouter();
+  const { theme } = useTheme();
   const [mode, setMode] = useState<"create" | "join">("create");
   const [displayName, setDisplayName] = useState("");
   const [roomCode, setRoomCode] = useState("");
@@ -71,7 +73,7 @@ export function HomeClient() {
     try {
       const playerId = await resolvePlayerIdentity();
       if (mode === "create") {
-        const code = await createRoom(playerId, trimmedName);
+        const code = await createRoom(playerId, trimmedName, theme);
         updateSessionNameAndRoom(playerId, trimmedName, code);
         router.push(`/room/${code}`);
       } else {
@@ -98,20 +100,17 @@ export function HomeClient() {
   return (
     <div className="pablo-backdrop min-h-screen pb-16">
       <div className="mx-auto max-w-4xl px-4 pt-5 sm:px-6 sm:pt-8">
-        {/* Top Bar with Theme Switcher & Guide */}
+        {/* Top Bar with Guide (ThemeSwitcher is exclusively inside Create Room) */}
         <header className="flex flex-wrap items-center justify-between gap-3">
           <PabloLogo size="md" />
-          <div className="flex flex-wrap items-center gap-2">
-            <ThemeSwitcher variant="compact" />
-            <button
-              type="button"
-              onClick={() => setGuideOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] px-3 py-2 text-xs font-extrabold text-[var(--theme-ink)] shadow-xs transition hover:border-[var(--theme-primary)] hover:text-[var(--theme-primary-ink)]"
-            >
-              <BookOpen className="h-4 w-4 text-[var(--theme-primary)]" />
-              <span>دليل الأدوار</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setGuideOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] px-3 py-2 text-xs font-extrabold text-[var(--theme-ink)] shadow-xs transition hover:border-[var(--theme-primary)] hover:text-[var(--theme-primary-ink)]"
+          >
+            <BookOpen className="h-4 w-4 text-[var(--theme-primary)]" />
+            <span>دليل الأدوار والتعليمات</span>
+          </button>
         </header>
 
         {/* Hero Section */}
@@ -132,11 +131,6 @@ export function HomeClient() {
             واكشفوا العصابة قبل أن تسيطر على المدينة.
           </p>
         </section>
-
-        {/* Full Light Theme Selector Strip */}
-        <div className="mx-auto mt-6 max-w-xl">
-          <ThemeSwitcher variant="full" />
-        </div>
 
         {/* Firebase Config Warning */}
         {!isFirebaseConfigured && (
@@ -213,6 +207,16 @@ export function HomeClient() {
                 required
               />
             </div>
+
+            {mode === "create" && (
+              <div className="space-y-1.5">
+                <ThemeSwitcher variant="full" />
+                <p className="text-[11px] font-semibold text-[var(--theme-ink-muted)]">
+                  يُحفظ الثيم المختار للغرفة ويظهر تلقائياً لجميع اللاعبين ولا
+                  يمكن تغييره بعد الإنشاء.
+                </p>
+              </div>
+            )}
 
             {mode === "join" && (
               <div>

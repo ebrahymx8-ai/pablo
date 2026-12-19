@@ -87,7 +87,7 @@ export function ThemeSwitcher({
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--theme-ink)]">
           <Palette className="h-4 w-4 text-[var(--theme-primary)]" />
-          مظهر الواجهة (الوضع الفاتح)
+          ثيم الغرفة (حصرياً للمضيف عند الإنشاء)
         </span>
         <button
           type="button"
