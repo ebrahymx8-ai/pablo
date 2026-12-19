@@ -18,6 +18,7 @@ import { NightPhaseView } from "@/components/NightPhaseView";
 import { PabloLogo } from "@/components/PabloLogo";
 import { RoleGuideModal } from "@/components/RoleGuideModal";
 import { SecretRoleCard } from "@/components/SecretRoleCard";
+import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { PlayersGrid } from "@/components/PlayersGrid";
 import { VotingPhaseView } from "@/components/VotingPhaseView";
 import { useRoomState } from "@/hooks/useRoomState";
@@ -238,7 +239,7 @@ export function RoomClient() {
     return (
       <div className="pablo-backdrop flex min-h-screen flex-col items-center justify-center gap-4 px-4">
         <PabloLogo size="md" />
-        <div className="flex items-center gap-2 text-sm font-bold text-[#E6C775]">
+        <div className="flex items-center gap-2 text-sm font-bold text-[var(--theme-primary-ink)]">
           <Loader2 className="h-5 w-5 animate-spin" />
           <span>جاري الاتصال بغرفة {roomCode}...</span>
         </div>
@@ -251,19 +252,19 @@ export function RoomClient() {
     return (
       <div className="pablo-backdrop flex min-h-screen flex-col items-center justify-center px-4">
         <div className="pablo-card max-w-md rounded-3xl p-6 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-500/50 bg-rose-950/50 text-rose-300">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-300 bg-rose-50 text-rose-700">
             <AlertCircle className="h-6 w-6" />
           </div>
-          <h1 className="text-lg font-black text-[#F4EFE6]">
+          <h1 className="text-lg font-black text-[var(--theme-ink)]">
             تعذر دخول الغرفة
           </h1>
-          <p className="mt-2 text-xs leading-6 text-[#F4EFE6]/75">
+          <p className="mt-2 text-xs leading-6 text-[var(--theme-ink-muted)]">
             {error ?? "الغرفة غير موجودة أو انتهت صلاحيتها."}
           </p>
           <button
             type="button"
             onClick={() => router.push("/")}
-            className="mt-5 w-full rounded-2xl bg-[#C9A24B] py-3 text-sm font-black text-[#0E1318] transition hover:bg-[#E6C775]"
+            className="mt-5 w-full rounded-2xl bg-[var(--theme-primary)] py-3 text-sm font-black text-[var(--theme-on-primary)] transition hover:bg-[var(--theme-primary-hover)]"
           >
             العودة للصفحة الرئيسية
           </button>
@@ -280,11 +281,13 @@ export function RoomClient() {
           <div className="mb-5 flex justify-center">
             <PabloLogo size="md" />
           </div>
-          <h1 className="text-center text-lg font-black text-[#F4EFE6]">
+          <h1 className="text-center text-lg font-black text-[var(--theme-ink)]">
             الانضمام إلى غرفة{" "}
-            <span className="font-mono text-[#E6C775]">{room.code}</span>
+            <span className="font-mono text-[var(--theme-primary-ink)]">
+              {room.code}
+            </span>
           </h1>
-          <p className="mt-1 text-center text-xs text-[#F4EFE6]/65">
+          <p className="mt-1 text-center text-xs text-[var(--theme-ink-muted)]">
             عدد اللاعبين الحاليين: {players.length}
           </p>
 
@@ -292,7 +295,7 @@ export function RoomClient() {
             <div>
               <label
                 htmlFor="inviteName"
-                className="mb-1.5 block text-xs font-extrabold text-[#E6C775]"
+                className="mb-1.5 block text-xs font-extrabold text-[var(--theme-ink)]"
               >
                 اكتب اسمك للدخول
               </label>
@@ -303,13 +306,13 @@ export function RoomClient() {
                 onChange={(e) => setJoinName(e.target.value)}
                 maxLength={20}
                 placeholder="اسمك في الغرفة..."
-                className="w-full rounded-2xl border border-slate-700 bg-[#0E1318] px-4 py-3 text-sm font-bold text-[#F4EFE6] focus:border-[#C9A24B] focus:outline-none"
+                className="w-full rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] px-4 py-3 text-sm font-bold text-[var(--theme-ink)] focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface)] focus:outline-none"
                 required
               />
             </div>
 
             {joinError && (
-              <div className="rounded-xl border border-rose-500/45 bg-rose-950/45 px-3 py-2 text-xs font-bold text-rose-200">
+              <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800">
                 {joinError}
               </div>
             )}
@@ -317,7 +320,7 @@ export function RoomClient() {
             <button
               type="submit"
               disabled={joining}
-              className="w-full rounded-2xl bg-[#C9A24B] py-3 text-sm font-black text-[#0E1318] transition hover:bg-[#E6C775] disabled:opacity-50"
+              className="w-full rounded-2xl bg-[var(--theme-primary)] py-3 text-sm font-black text-[var(--theme-on-primary)] transition hover:bg-[var(--theme-primary-hover)] disabled:opacity-50"
             >
               {joining ? "جاري الدخول..." : "دخول الغرفة الآن"}
             </button>
@@ -332,11 +335,14 @@ export function RoomClient() {
   return (
     <div className="pablo-backdrop min-h-screen pb-28">
       {/* Sticky Room Topbar */}
-      <header className="sticky top-0 z-30 border-b border-[#C9A24B]/20 bg-[#0E1318]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
-          <div className="flex items-center gap-2.5">
+      <header
+        className="sticky top-0 z-30 border-b border-[var(--theme-border)] backdrop-blur-md"
+        style={{ backgroundColor: "var(--theme-header-bg)" }}
+      >
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
+          <div className="flex items-center gap-2">
             <PabloLogo size="sm" />
-            <span className="hidden rounded-lg border border-slate-700 bg-[#131A22] px-2 py-1 font-mono text-xs font-extrabold tracking-widest text-[#E6C775] sm:inline-block">
+            <span className="hidden rounded-lg border border-[var(--theme-border)] bg-[var(--theme-surface)] px-2 py-1 font-mono text-xs font-extrabold tracking-widest text-[var(--theme-primary-ink)] sm:inline-block">
               {room.code}
             </span>
           </div>
@@ -351,10 +357,11 @@ export function RoomClient() {
           </span>
 
           <div className="flex items-center gap-1.5">
+            <ThemeSwitcher variant="compact" />
             <button
               type="button"
               onClick={() => setGuideOpen(true)}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700 bg-[#131A22] text-[#E6C775] transition hover:border-[#C9A24B]/60"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-accent-ink)] transition hover:border-[var(--theme-primary)]"
               title="دليل الأدوار والتعليمات"
               aria-label="دليل الأدوار والتعليمات"
             >
@@ -363,7 +370,7 @@ export function RoomClient() {
             <button
               type="button"
               onClick={() => void handleLeave()}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700 bg-[#131A22] text-rose-300 transition hover:border-rose-500/60"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] text-rose-700 transition hover:border-rose-400 hover:bg-rose-50"
               title="مغادرة الغرفة"
               aria-label="مغادرة الغرفة"
             >
@@ -376,15 +383,15 @@ export function RoomClient() {
       <main className="mx-auto max-w-4xl space-y-4 px-3 pt-4 sm:px-5">
         {/* Graceful Media Permission Error Banner */}
         {webrtc.mediaError && (
-          <div className="flex items-start justify-between gap-2 rounded-2xl border border-amber-500/45 bg-amber-950/45 px-4 py-3 text-xs font-bold text-amber-200">
+          <div className="flex items-start justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-900">
             <div className="flex items-start gap-2">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
               <span>{webrtc.mediaError}</span>
             </div>
             <button
               type="button"
               onClick={webrtc.clearMediaError}
-              className="text-amber-200/80 hover:text-amber-100"
+              className="text-amber-700 hover:text-amber-950"
               aria-label="إغلاق التنبيه"
             >
               <X className="h-4 w-4" />

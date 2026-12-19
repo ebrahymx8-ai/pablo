@@ -158,36 +158,35 @@ export function NightPhaseView({
     }
   };
 
-  // Decoy / Waiting Screen for eliminated players, Citizens, or players who already submitted
   const showDecoyScreen =
     !currentPlayer.isAlive || !roleDef.hasNightAction || Boolean(myNightAction);
 
   return (
     <div className="space-y-4">
       {/* Night Header & Synchronized Timer */}
-      <div className="rounded-3xl border border-[#8B1E24]/50 bg-gradient-to-br from-[#1B1218] via-[#131A22] to-[#0E1318] p-5 shadow-[0_12px_40px_rgba(139,30,36,0.22)]">
+      <div className="rounded-3xl border border-[var(--theme-primary-border)] bg-[var(--theme-primary-soft)] p-5 shadow-sm">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#B91C1C]/50 bg-[#8B1E24]/30 text-[#FCA5A5]">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--theme-primary-border)] bg-[var(--theme-surface)] text-[var(--theme-primary)] shadow-xs">
               <MoonStar className="h-6 w-6" />
             </div>
             <div>
-              <h2 className="text-lg font-black text-[#F4EFE6]">
+              <h2 className="text-lg font-black text-[var(--theme-ink)]">
                 الليلة رقم {room.round}
               </h2>
-              <p className="text-xs text-[#F4EFE6]/65">
+              <p className="text-xs font-semibold text-[var(--theme-primary-ink)]">
                 المايك والشات مغلقان حتى شروق الصباح
               </p>
             </div>
           </div>
 
           <div className="flex flex-col items-end">
-            <span className="flex items-center gap-1.5 rounded-2xl border border-[#C9A24B]/45 bg-[#0E1318]/90 px-3.5 py-2 font-mono text-lg font-black text-[#E6C775]">
+            <span className="flex items-center gap-1.5 rounded-2xl border border-[var(--theme-primary-border)] bg-[var(--theme-surface)] px-3.5 py-2 font-mono text-lg font-black text-[var(--theme-primary-ink)] shadow-xs">
               <Clock className="h-4 w-4" />
               {formatSecondsArabic(remainingSeconds)}
             </span>
             {isHost && room.activeNightRoleCount > 0 && (
-              <span className="mt-1 text-[10px] font-bold text-[#F4EFE6]/55">
+              <span className="mt-1 text-[10px] font-bold text-[var(--theme-ink-muted)]">
                 نُفّذت الأوامر: {hostNightActionsCount} / {room.activeNightRoleCount}
               </span>
             )}
@@ -197,24 +196,26 @@ export function NightPhaseView({
 
       {/* Detective Immediate Pre-Swap Result Banner */}
       {role === "detective" && myNightAction && currentPlayer.isAlive && (
-        <div className="rounded-3xl border border-sky-500/50 bg-gradient-to-br from-sky-950/60 to-[#131A22] p-5">
-          <div className="mb-2 flex items-center gap-2 text-sm font-extrabold text-sky-300">
+        <div className="rounded-3xl border border-sky-300 bg-sky-50 p-5 shadow-xs">
+          <div className="mb-2 flex items-center gap-2 text-sm font-extrabold text-sky-900">
             <Search className="h-4 w-4" />
             نتيجة التحقيق الفورية (قبل أي تبديل للأدوار)
           </div>
           {currentRoundInvestigation ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#0E1318]/90 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-white p-4">
               <div>
-                <div className="text-xs text-[#F4EFE6]/65">المشتبه به</div>
-                <div className="text-lg font-black text-[#F4EFE6]">
+                <div className="text-xs font-semibold text-[var(--theme-ink-muted)]">
+                  المشتبه به
+                </div>
+                <div className="text-lg font-black text-[var(--theme-ink)]">
                   {currentRoundInvestigation.targetName}
                 </div>
               </div>
               <div
                 className={`rounded-2xl border px-4 py-2 text-base font-black ${
                   currentRoundInvestigation.result === "gang"
-                    ? "border-[#B91C1C] bg-[#8B1E24]/40 text-[#FCA5A5]"
-                    : "border-emerald-500 bg-emerald-950/70 text-emerald-300"
+                    ? "border-rose-300 bg-rose-50 text-rose-800"
+                    : "border-emerald-300 bg-emerald-50 text-emerald-800"
                 }`}
               >
                 {currentRoundInvestigation.result === "gang"
@@ -223,7 +224,7 @@ export function NightPhaseView({
               </div>
             </div>
           ) : (
-            <p className="text-xs font-bold text-sky-200/80">
+            <p className="text-xs font-bold text-sky-800">
               جاري فحص ملف المشتبه به سراً...
             </p>
           )}
@@ -232,22 +233,22 @@ export function NightPhaseView({
 
       {showDecoyScreen ? (
         <div className="pablo-card flex flex-col items-center justify-center rounded-3xl px-6 py-12 text-center">
-          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-[#C9A24B]/35 bg-[#131A22] text-[#E6C775] shadow-[0_0_30px_rgba(201,162,75,0.18)]">
+          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] text-[var(--theme-accent-ink)]">
             {myNightAction ? (
-              <CheckCircle2 className="h-8 w-8 text-emerald-400" />
+              <CheckCircle2 className="h-8 w-8 text-emerald-600" />
             ) : (
               <MoonStar className="h-8 w-8" />
             )}
           </div>
-          <h3 className="text-xl font-black text-[#F4EFE6]">
+          <h3 className="text-xl font-black text-[var(--theme-ink)]">
             المدينة نائمة... انتظر حتى الصباح
           </h3>
-          <p className="mt-2 max-w-md text-sm leading-6 text-[#F4EFE6]/70">
+          <p className="mt-2 max-w-md text-sm leading-6 text-[var(--theme-ink-muted)]">
             {!currentPlayer.isAlive
               ? "أنت الآن في وضع المشاهدة بعد إقصائك. راقب مجريات الليل بصمت."
               : myNightAction
                 ? "تم تسجيل قرارك السري بنجاح! بانتظار بقية الأدوار الليلية حتى يشرق الصباح."
-                : "حافظ على هدوئك ولا تُظهر أي تفاعل على وجهك بينما يتحرك أصحاب الأدوار في الظلام."}
+                : "حافظ على هدوئك ولا تُظهر أي تفاعل بينما يتحرك أصحاب الأدوار في الظلام."}
           </p>
         </div>
       ) : (
@@ -265,7 +266,7 @@ export function NightPhaseView({
                 {role === "con_artist" && <Shuffle className="h-3.5 w-3.5" />}
                 دورك الليلة: {roleDef.nameAr}
               </span>
-              <p className="mt-2 text-sm font-bold text-[#F4EFE6]">
+              <p className="mt-2 text-sm font-bold text-[var(--theme-ink)]">
                 {roleDef.nightActionHintAr}
               </p>
             </div>
@@ -273,17 +274,17 @@ export function NightPhaseView({
 
           {/* Double Pablo Live Partner Coordination Banner */}
           {role === "pablo" && room.settings.doublePablo && (
-            <div className="rounded-2xl border border-[#B91C1C]/50 bg-[#8B1E24]/20 p-3.5">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-[#FCA5A5]">
+            <div className="rounded-2xl border border-[var(--theme-primary-border)] bg-[var(--theme-primary-soft)] p-3.5">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-[var(--theme-primary-ink)]">
                 <ShieldAlert className="h-4 w-4 shrink-0" />
                 تنسيق وضع «اثنين بابلو»
               </div>
               {partnerProposals.length > 0 ? (
-                <div className="mt-1.5 space-y-1 text-xs text-[#F4EFE6]/90">
+                <div className="mt-1.5 space-y-1 text-xs text-[var(--theme-ink)]">
                   {partnerProposals.map((prop) => (
                     <div key={prop.pabloId}>
                       بابلو الشريك ({prop.pabloName}) اختار:{" "}
-                      <strong className="text-[#E6C775]">
+                      <strong className="text-[var(--theme-primary-ink)]">
                         {prop.targetName}
                       </strong>{" "}
                       {prop.confirmed ? "(ثبّت الاختيار)" : "(يفكّر...)"}
@@ -291,7 +292,7 @@ export function NightPhaseView({
                   ))}
                 </div>
               ) : (
-                <p className="mt-1 text-xs text-[#F4EFE6]/70">
+                <p className="mt-1 text-xs text-[var(--theme-ink-muted)]">
                   شريكك «بابلو» لم يختر هدفاً بعد. اختيارك يظهر له فوراً للتنسيق
                   على ضحية واحدة.
                 </p>
@@ -311,14 +312,14 @@ export function NightPhaseView({
                 }}
                 className={`rounded-2xl border p-3 text-right transition ${
                   conMode === "swap_self"
-                    ? "border-[#C9A24B] bg-[#C9A24B]/20 text-[#F4EFE6]"
-                    : "border-slate-700 bg-[#131A22] text-[#F4EFE6]/75 hover:border-[#C9A24B]/50"
+                    ? "border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] text-[var(--theme-ink)]"
+                    : "border-[var(--theme-border)] bg-[var(--theme-surface-elevated)] text-[var(--theme-ink-muted)] hover:border-[var(--theme-accent)]"
                 }`}
               >
                 <div className="text-sm font-extrabold">
                   (أ) تبديل دوري مع لاعب
                 </div>
-                <p className="mt-0.5 text-xs opacity-75">
+                <p className="mt-0.5 text-xs opacity-80">
                   تأخذ دور اللاعب المختار، ويصبح هو المحتال سراً.
                 </p>
               </button>
@@ -332,14 +333,14 @@ export function NightPhaseView({
                 }}
                 className={`rounded-2xl border p-3 text-right transition ${
                   conMode === "swap_others"
-                    ? "border-[#C9A24B] bg-[#C9A24B]/20 text-[#F4EFE6]"
-                    : "border-slate-700 bg-[#131A22] text-[#F4EFE6]/75 hover:border-[#C9A24B]/50"
+                    ? "border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] text-[var(--theme-ink)]"
+                    : "border-[var(--theme-border)] bg-[var(--theme-surface-elevated)] text-[var(--theme-ink-muted)] hover:border-[var(--theme-accent)]"
                 }`}
               >
                 <div className="text-sm font-extrabold">
                   (ب) تبديل بين لاعبين آخرين
                 </div>
-                <p className="mt-0.5 text-xs opacity-75">
+                <p className="mt-0.5 text-xs opacity-80">
                   اختر لاعبين لتبديل أدوارهما بصمت تام دون علمهما.
                 </p>
               </button>
@@ -351,7 +352,6 @@ export function NightPhaseView({
             {livingPlayers.map((target) => {
               const isSelf = target.id === currentPlayer.id;
 
-              // Determine if this target is disallowed for the current role
               let disabled = false;
               let helperNote: string | null = null;
 
@@ -423,35 +423,35 @@ export function NightPhaseView({
                   className={`flex flex-col items-start rounded-2xl border p-3 text-right transition ${
                     isSelected
                       ? role === "doctor"
-                        ? "border-emerald-400 bg-emerald-950/60 shadow-[0_0_18px_rgba(16,185,129,0.28)]"
+                        ? "border-emerald-500 bg-emerald-50 shadow-sm"
                         : role === "detective"
-                          ? "border-sky-400 bg-sky-950/60 shadow-[0_0_18px_rgba(56,189,248,0.28)]"
+                          ? "border-sky-500 bg-sky-50 shadow-sm"
                           : role === "pablo"
-                            ? "border-[#B91C1C] bg-[#8B1E24]/35 shadow-[0_0_18px_rgba(185,28,28,0.3)]"
-                            : "border-[#C9A24B] bg-[#C9A24B]/20 shadow-[0_0_18px_rgba(201,162,75,0.25)]"
-                      : "border-slate-700/70 bg-[#131A22] hover:border-[#C9A24B]/50"
-                  } disabled:cursor-not-allowed disabled:opacity-40`}
+                            ? "border-[var(--theme-primary)] bg-[var(--theme-primary-soft)] shadow-sm"
+                            : "border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] shadow-sm"
+                      : "border-[var(--theme-border)] bg-[var(--theme-surface-elevated)] hover:border-[var(--theme-border-strong)]"
+                  } disabled:cursor-not-allowed disabled:opacity-45`}
                 >
                   <div className="flex w-full items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex min-w-0 items-center gap-2">
                       <span
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-black text-[#F4EFE6]"
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-black text-white"
                         style={{ backgroundColor: target.avatarColor }}
                       >
                         {target.name.slice(0, 2)}
                       </span>
-                      <span className="truncate text-sm font-bold text-[#F4EFE6]">
+                      <span className="truncate text-sm font-extrabold text-[var(--theme-ink)]">
                         {target.name}
                       </span>
                     </div>
                     {isSelected && (
-                      <span className="rounded-md bg-[#F4EFE6] px-1.5 py-0.5 text-[10px] font-black text-[#0E1318]">
+                      <span className="rounded-md bg-[var(--theme-ink)] px-1.5 py-0.5 text-[10px] font-black text-white">
                         {isSecondSelected ? "2" : "1"}
                       </span>
                     )}
                   </div>
                   {helperNote && (
-                    <span className="mt-1.5 text-[10px] font-semibold text-[#E6C775]/85">
+                    <span className="mt-1.5 text-[10px] font-bold text-[var(--theme-accent-ink)]">
                       {helperNote}
                     </span>
                   )}
@@ -461,7 +461,7 @@ export function NightPhaseView({
           </div>
 
           {error && (
-            <p className="rounded-xl border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs font-bold text-rose-200">
+            <p className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800">
               {error}
             </p>
           )}
@@ -472,14 +472,14 @@ export function NightPhaseView({
               type="button"
               disabled={submitting}
               onClick={() => void handleConfirm(false)}
-              className={`flex flex-1 items-center justify-center gap-2 rounded-2xl px-5 py-3 text-sm font-black transition disabled:opacity-50 ${
+              className={`flex flex-1 items-center justify-center gap-2 rounded-2xl px-5 py-3 text-sm font-black shadow-sm transition disabled:opacity-50 ${
                 role === "pablo"
-                  ? "bg-gradient-to-l from-[#8B1E24] to-[#B91C1C] text-[#F4EFE6]"
+                  ? "bg-[var(--theme-primary)] text-[var(--theme-on-primary)] hover:bg-[var(--theme-primary-hover)]"
                   : role === "doctor"
-                    ? "bg-emerald-600 text-[#0E1318] hover:bg-emerald-500"
+                    ? "bg-emerald-600 text-white hover:bg-emerald-700"
                     : role === "detective"
-                      ? "bg-sky-500 text-[#0E1318] hover:bg-sky-400"
-                      : "bg-[#C9A24B] text-[#0E1318] hover:bg-[#E6C775]"
+                      ? "bg-sky-600 text-white hover:bg-sky-700"
+                      : "bg-[var(--theme-accent)] text-[var(--theme-on-accent)] hover:bg-[var(--theme-accent-hover)]"
               }`}
             >
               {role === "pablo" && <Skull className="h-4 w-4" />}
@@ -491,7 +491,7 @@ export function NightPhaseView({
                 type="button"
                 disabled={submitting}
                 onClick={() => void handleConfirm(true)}
-                className="rounded-2xl border border-slate-700 bg-[#131A22] px-4 py-3 text-xs font-extrabold text-[#F4EFE6]/80 transition hover:border-[#C9A24B]/60"
+                className="rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] px-4 py-3 text-xs font-extrabold text-[var(--theme-ink)] transition hover:border-[var(--theme-primary)]"
               >
                 عدم التبديل الليلة
               </button>

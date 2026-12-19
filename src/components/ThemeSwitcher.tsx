@@ -1,0 +1,120 @@
+"use client";
+
+import React from "react";
+import { Palette } from "lucide-react";
+import {
+  THEME_OPTIONS,
+  ThemeId,
+  useTheme,
+} from "@/components/ThemeProvider";
+
+interface ThemeSwitcherProps {
+  variant?: "compact" | "full";
+}
+
+export function ThemeSwitcher({ variant = "compact" }: ThemeSwitcherProps) {
+  const { theme, setTheme } = useTheme();
+
+  if (variant === "compact") {
+    return (
+      <div
+        className="inline-flex items-center gap-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] p-1 shadow-xs"
+        role="radiogroup"
+        aria-label="اختيار ثيم الواجهة"
+      >
+        {THEME_OPTIONS.map((opt) => {
+          const active = theme === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => setTheme(opt.id as ThemeId)}
+              title={opt.labelAr}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-extrabold transition ${
+                active
+                  ? "bg-[var(--theme-primary)] text-[var(--theme-on-primary)] shadow-xs"
+                  : "text-[var(--theme-ink-muted)] hover:bg-[var(--theme-bg-subtle)] hover:text-[var(--theme-ink)]"
+              }`}
+            >
+              <span className="flex items-center -space-x-1 space-x-reverse">
+                <span
+                  className="h-2.5 w-2.5 rounded-full border border-black/20"
+                  style={{ backgroundColor: opt.swatches[1] }}
+                />
+                <span
+                  className="h-2.5 w-2.5 rounded-full border border-black/20"
+                  style={{ backgroundColor: opt.swatches[2] }}
+                />
+              </span>
+              <span className="hidden sm:inline">{opt.shortLabelAr}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <div className="pablo-card rounded-2xl p-3.5">
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <span className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--theme-ink)]">
+          <Palette className="h-4 w-4 text-[var(--theme-primary)]" />
+          مظهر الواجهة (الوضع الفاتح)
+        </span>
+        <span className="text-[11px] font-bold text-[var(--theme-ink-muted)]">
+          يُحفظ تلقائياً
+        </span>
+      </div>
+
+      <div
+        className="grid grid-cols-1 gap-2 sm:grid-cols-3"
+        role="radiogroup"
+        aria-label="اختيار ثيم الواجهة"
+      >
+        {THEME_OPTIONS.map((opt) => {
+          const active = theme === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => setTheme(opt.id as ThemeId)}
+              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-right transition ${
+                active
+                  ? "border-[var(--theme-primary)] bg-[var(--theme-primary-soft)] shadow-xs"
+                  : "border-[var(--theme-border)] bg-[var(--theme-surface-elevated)] hover:border-[var(--theme-border-strong)]"
+              }`}
+            >
+              <div className="min-w-0">
+                <div
+                  className={`truncate text-xs font-black ${
+                    active
+                      ? "text-[var(--theme-primary-ink)]"
+                      : "text-[var(--theme-ink)]"
+                  }`}
+                >
+                  {opt.labelAr}
+                </div>
+                <div className="mt-0.5 truncate text-[10px] text-[var(--theme-ink-muted)]">
+                  {opt.descriptionAr}
+                </div>
+              </div>
+              <span className="flex shrink-0 items-center gap-0.5">
+                {opt.swatches.map((color, idx) => (
+                  <span
+                    key={`${opt.id}_${idx}`}
+                    className="h-3.5 w-3.5 rounded-full border border-black/15"
+                    style={{ backgroundColor: color }}
+                  />
+                ))}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

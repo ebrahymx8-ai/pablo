@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { PabloLogo } from "@/components/PabloLogo";
 import { RoleGuideContent, RoleGuideModal } from "@/components/RoleGuideModal";
+import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { isFirebaseConfigured, resolvePlayerIdentity } from "@/lib/firebase";
 import { normalizeRoomCode } from "@/lib/gameLogic";
 import { createRoom, joinRoom } from "@/lib/gameService";
@@ -96,23 +97,26 @@ export function HomeClient() {
 
   return (
     <div className="pablo-backdrop min-h-screen pb-16">
-      <div className="mx-auto max-w-4xl px-4 pt-6 sm:px-6 sm:pt-10">
-        {/* Top Bar */}
-        <header className="flex items-center justify-between gap-3">
+      <div className="mx-auto max-w-4xl px-4 pt-5 sm:px-6 sm:pt-8">
+        {/* Top Bar with Theme Switcher & Guide */}
+        <header className="flex flex-wrap items-center justify-between gap-3">
           <PabloLogo size="md" />
-          <button
-            type="button"
-            onClick={() => setGuideOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#C9A24B]/45 bg-[#17202A]/90 px-3.5 py-2 text-xs font-extrabold text-[#F3D993] transition hover:bg-[#C9A24B]/20"
-          >
-            <BookOpen className="h-4 w-4" />
-            <span>دليل الأدوار والتعليمات</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <ThemeSwitcher variant="compact" />
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] px-3 py-2 text-xs font-extrabold text-[var(--theme-ink)] shadow-xs transition hover:border-[var(--theme-primary)] hover:text-[var(--theme-primary-ink)]"
+            >
+              <BookOpen className="h-4 w-4 text-[var(--theme-primary)]" />
+              <span>دليل الأدوار</span>
+            </button>
+          </div>
         </header>
 
         {/* Hero Section */}
-        <section className="mt-8 text-center sm:mt-12">
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#C9A24B]/35 bg-[#C9A24B]/10 px-4 py-1.5 text-xs font-bold text-[#E6C775]">
+        <section className="mt-8 text-center sm:mt-10">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] px-4 py-1.5 text-xs font-extrabold text-[var(--theme-accent-ink)]">
             <Sparkles className="h-3.5 w-3.5" />
             <span>متزامنة سحابياً • مكالمة صوتية وشات • 6+ لاعبين</span>
           </div>
@@ -121,25 +125,30 @@ export function HomeClient() {
             <PabloLogo size="lg" />
           </div>
 
-          <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-[#F4EFE6]/80 sm:text-base">
+          <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-[var(--theme-ink-muted)] sm:text-base">
             من يختبئ خلف قناع البراءة، ومن هو{" "}
-            <strong className="text-[#E6C775]">بابلو</strong> الحقيقي؟ اجمع
-            أصدقاءك في غرفة واحدة بالمكالمة الصوتية والشات، واكشفوا العصابة قبل
-            أن تسيطر على المدينة.
+            <strong className="text-[var(--theme-primary-ink)]">بابلو</strong>{" "}
+            الحقيقي؟ اجمع أصدقاءك في غرفة واحدة بالمكالمة الصوتية والشات،
+            واكشفوا العصابة قبل أن تسيطر على المدينة.
           </p>
         </section>
 
+        {/* Full Light Theme Selector Strip */}
+        <div className="mx-auto mt-6 max-w-xl">
+          <ThemeSwitcher variant="full" />
+        </div>
+
         {/* Firebase Config Warning */}
         {!isFirebaseConfigured && (
-          <div className="mx-auto mt-6 max-w-xl rounded-2xl border border-amber-500/50 bg-amber-950/40 p-4 text-right">
-            <div className="flex items-start gap-2.5 text-xs leading-6 text-amber-200">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div className="mx-auto mt-5 max-w-xl rounded-2xl border border-amber-300 bg-amber-50 p-4 text-right">
+            <div className="flex items-start gap-2.5 text-xs leading-6 text-amber-900">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
               <div>
                 <strong className="block text-sm font-extrabold">
                   إعداد Firebase مطلوب للتشغيل المباشر
                 </strong>
                 أضف متغيرات{" "}
-                <code className="rounded bg-black/40 px-1.5 py-0.5 font-mono text-[11px]">
+                <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[11px]">
                   NEXT_PUBLIC_FIREBASE_*
                 </code>{" "}
                 في ملف <code className="font-mono">.env.local</code> (راجع{" "}
@@ -150,9 +159,9 @@ export function HomeClient() {
         )}
 
         {/* Create / Join Card */}
-        <section className="pablo-card mx-auto mt-7 max-w-xl rounded-3xl p-5 sm:p-7">
+        <section className="pablo-card mx-auto mt-6 max-w-xl rounded-3xl p-5 sm:p-7">
           {/* Mode Switcher */}
-          <div className="mb-5 grid grid-cols-2 gap-2 rounded-2xl border border-slate-800 bg-[#0E1318] p-1.5">
+          <div className="mb-5 grid grid-cols-2 gap-2 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] p-1.5">
             <button
               type="button"
               onClick={() => {
@@ -161,8 +170,8 @@ export function HomeClient() {
               }}
               className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-extrabold transition ${
                 mode === "create"
-                  ? "bg-gradient-to-l from-[#8B1E24] to-[#B91C1C] text-[#F4EFE6] shadow"
-                  : "text-[#F4EFE6]/65 hover:text-[#F4EFE6]"
+                  ? "bg-[var(--theme-primary)] text-[var(--theme-on-primary)] shadow-sm"
+                  : "text-[var(--theme-ink-muted)] hover:text-[var(--theme-ink)]"
               }`}
             >
               <PlusCircle className="h-4 w-4" />
@@ -176,8 +185,8 @@ export function HomeClient() {
               }}
               className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-extrabold transition ${
                 mode === "join"
-                  ? "bg-[#C9A24B] text-[#0E1318] shadow"
-                  : "text-[#F4EFE6]/65 hover:text-[#F4EFE6]"
+                  ? "bg-[var(--theme-accent)] text-[var(--theme-on-accent)] shadow-sm"
+                  : "text-[var(--theme-ink-muted)] hover:text-[var(--theme-ink)]"
               }`}
             >
               <DoorOpen className="h-4 w-4" />
@@ -189,7 +198,7 @@ export function HomeClient() {
             <div>
               <label
                 htmlFor="displayName"
-                className="mb-1.5 block text-xs font-extrabold text-[#E6C775]"
+                className="mb-1.5 block text-xs font-extrabold text-[var(--theme-ink)]"
               >
                 اسمك في اللعبة
               </label>
@@ -200,7 +209,7 @@ export function HomeClient() {
                 onChange={(e) => setDisplayName(e.target.value)}
                 maxLength={20}
                 placeholder="مثال: أبو فهد، سارة، طارق..."
-                className="w-full rounded-2xl border border-slate-700 bg-[#0E1318] px-4 py-3 text-sm font-bold text-[#F4EFE6] placeholder:text-[#F4EFE6]/35 focus:border-[#C9A24B] focus:outline-none"
+                className="w-full rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] px-4 py-3 text-sm font-bold text-[var(--theme-ink)] placeholder:text-[var(--theme-ink-muted)]/60 focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface)] focus:outline-none"
                 required
               />
             </div>
@@ -209,7 +218,7 @@ export function HomeClient() {
               <div>
                 <label
                   htmlFor="roomCode"
-                  className="mb-1.5 block text-xs font-extrabold text-[#E6C775]"
+                  className="mb-1.5 block text-xs font-extrabold text-[var(--theme-ink)]"
                 >
                   كود الغرفة
                 </label>
@@ -223,14 +232,14 @@ export function HomeClient() {
                   maxLength={8}
                   placeholder="مثال: P7K9M2"
                   dir="ltr"
-                  className="w-full rounded-2xl border border-slate-700 bg-[#0E1318] px-4 py-3 text-center font-mono text-lg font-black tracking-[0.25em] text-[#F4EFE6] uppercase placeholder:tracking-normal placeholder:text-[#F4EFE6]/35 focus:border-[#C9A24B] focus:outline-none"
+                  className="w-full rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] px-4 py-3 text-center font-mono text-lg font-black tracking-[0.25em] text-[var(--theme-ink)] uppercase placeholder:tracking-normal placeholder:text-[var(--theme-ink-muted)]/60 focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface)] focus:outline-none"
                   required
                 />
               </div>
             )}
 
             {error && (
-              <div className="flex items-center gap-2 rounded-xl border border-rose-500/45 bg-rose-950/45 px-3.5 py-2.5 text-xs font-bold text-rose-200">
+              <div className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-800">
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -239,10 +248,10 @@ export function HomeClient() {
             <button
               type="submit"
               disabled={submitting}
-              className={`flex w-full items-center justify-center gap-2 rounded-2xl px-6 py-3.5 text-base font-black transition disabled:opacity-55 ${
+              className={`flex w-full items-center justify-center gap-2 rounded-2xl px-6 py-3.5 text-base font-black shadow-md transition disabled:opacity-55 ${
                 mode === "create"
-                  ? "bg-gradient-to-l from-[#8B1E24] via-[#B91C1C] to-[#8B1E24] text-[#F4EFE6] shadow-[0_10px_28px_rgba(185,28,28,0.35)] hover:brightness-110"
-                  : "bg-[#C9A24B] text-[#0E1318] shadow-[0_10px_28px_rgba(201,162,75,0.28)] hover:bg-[#E6C775]"
+                  ? "bg-[var(--theme-primary)] text-[var(--theme-on-primary)] hover:bg-[var(--theme-primary-hover)]"
+                  : "bg-[var(--theme-accent)] text-[var(--theme-on-accent)] hover:bg-[var(--theme-accent-hover)]"
               }`}
             >
               <span>
@@ -258,12 +267,12 @@ export function HomeClient() {
 
           {/* Quick Reconnect */}
           {lastRoomCode && (
-            <div className="mt-4 flex items-center justify-between gap-2 rounded-2xl border border-[#C9A24B]/30 bg-[#131A22] px-4 py-2.5">
-              <div className="flex items-center gap-2 text-xs text-[#F4EFE6]/80">
-                <Users className="h-4 w-4 text-[#E6C775]" />
+            <div className="mt-4 flex items-center justify-between gap-2 rounded-2xl border border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] px-4 py-2.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--theme-ink)]">
+                <Users className="h-4 w-4 text-[var(--theme-accent-ink)]" />
                 <span>
                   آخر غرفة لك:{" "}
-                  <strong className="font-mono text-[#E6C775]">
+                  <strong className="font-mono text-[var(--theme-accent-ink)]">
                     {lastRoomCode}
                   </strong>
                 </span>
@@ -271,7 +280,7 @@ export function HomeClient() {
               <button
                 type="button"
                 onClick={() => router.push(`/room/${lastRoomCode}`)}
-                className="rounded-lg border border-[#C9A24B]/50 bg-[#C9A24B]/15 px-3 py-1 text-xs font-extrabold text-[#F3D993] transition hover:bg-[#C9A24B]/25"
+                className="rounded-lg border border-[var(--theme-accent-border)] bg-[var(--theme-surface)] px-3 py-1 text-xs font-extrabold text-[var(--theme-accent-ink)] transition hover:bg-[var(--theme-accent)] hover:text-[var(--theme-on-accent)]"
               >
                 عودة للغرفة
               </button>
@@ -279,7 +288,7 @@ export function HomeClient() {
           )}
         </section>
 
-        {/* Gold Divider */}
+        {/* Divider */}
         <div className="pablo-gold-divider my-10" />
 
         {/* Home Page Accessible Role Guide & Instructions Section */}
@@ -292,18 +301,18 @@ export function HomeClient() {
             <div>
               <h2
                 id="roles-guide-heading"
-                className="text-xl font-black text-[#F4EFE6]"
+                className="text-xl font-black text-[var(--theme-ink)]"
               >
                 دليل الأدوار والتعليمات
               </h2>
-              <p className="mt-0.5 text-xs text-[#F4EFE6]/65">
+              <p className="mt-0.5 text-xs text-[var(--theme-ink-muted)]">
                 تعرّف على كل دور وقدرته وقوانين اللعب قبل دخول الغرفة
               </p>
             </div>
             <button
               type="button"
               onClick={() => setGuideOpen(true)}
-              className="rounded-xl border border-slate-700 bg-[#131A22] px-3.5 py-2 text-xs font-bold text-[#E6C775] transition hover:border-[#C9A24B]/60"
+              className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] px-3.5 py-2 text-xs font-bold text-[var(--theme-ink)] transition hover:border-[var(--theme-primary)] hover:text-[var(--theme-primary-ink)]"
             >
               فتح في نافذة مستقلة
             </button>

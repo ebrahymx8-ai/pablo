@@ -75,35 +75,33 @@ export function ChatDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label="دردشة الغرفة"
       onClick={onClose}
     >
       <aside
-        className="flex h-full w-full max-w-md flex-col border-r border-[#C9A24B]/25 bg-[#0E1318] shadow-2xl"
+        className="flex h-full w-full max-w-md flex-col border-r border-[var(--theme-border)] bg-[var(--theme-bg)] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 bg-[#131A22] px-4 py-3.5">
+        <div className="flex items-center justify-between border-b border-[var(--theme-border)] bg-[var(--theme-surface)] px-4 py-3.5">
           <div className="flex items-center gap-2.5">
-            <MessageSquare className="h-5 w-5 text-[#E6C775]" />
+            <MessageSquare className="h-5 w-5 text-[var(--theme-primary)]" />
             <div>
-              <h2 className="text-sm font-extrabold text-[#F4EFE6]">
+              <h2 className="text-sm font-extrabold text-[var(--theme-ink)]">
                 محادثة المدينة
               </h2>
-              <p className="text-[11px] text-[#F4EFE6]/60">
-                {chatAllowed
-                  ? "الشات مفتوح الآن"
-                  : "الشات مغلق حالياً"}
+              <p className="text-[11px] font-semibold text-[var(--theme-ink-muted)]">
+                {chatAllowed ? "الشات مفتوح الآن" : "الشات مغلق حالياً"}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-700 bg-[#0E1318] text-[#F4EFE6]/80 transition hover:border-[#C9A24B]/60"
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] text-[var(--theme-ink)] transition hover:border-[var(--theme-primary)]"
             aria-label="إغلاق الشات"
           >
             <X className="h-4 w-4" />
@@ -113,7 +111,7 @@ export function ChatDrawer({
         {/* Messages Feed */}
         <div className="flex-1 space-y-2.5 overflow-y-auto p-4">
           {messages.length === 0 ? (
-            <div className="py-12 text-center text-xs text-[#F4EFE6]/50">
+            <div className="py-12 text-center text-xs text-[var(--theme-ink-muted)]">
               لا توجد رسائل بعد.
             </div>
           ) : (
@@ -121,15 +119,15 @@ export function ChatDrawer({
               if (msg.type !== "chat") {
                 const styleMap = {
                   system:
-                    "border-slate-700/70 bg-[#16202B] text-[#F4EFE6]/85",
+                    "border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-ink)]",
                   alert_danger:
-                    "border-[#B91C1C]/55 bg-[#8B1E24]/25 text-[#FECACA]",
+                    "border-[var(--theme-primary-border)] bg-[var(--theme-primary-soft)] text-[var(--theme-primary-ink)]",
                   alert_success:
-                    "border-emerald-500/50 bg-emerald-950/50 text-emerald-200",
+                    "border-emerald-300 bg-emerald-50 text-emerald-900",
                   alert_gold:
-                    "border-[#C9A24B]/50 bg-[#C9A24B]/15 text-[#F3D993]",
+                    "border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] text-[var(--theme-accent-ink)]",
                   alert_silence:
-                    "border-amber-500/60 bg-amber-950/50 text-amber-200",
+                    "border-amber-300 bg-amber-50 text-amber-900",
                 };
                 return (
                   <div
@@ -154,7 +152,7 @@ export function ChatDrawer({
                       </span>
                       <span>{formatTime(msg.createdAt)}</span>
                     </div>
-                    <p className="font-semibold">{msg.text}</p>
+                    <p className="font-bold">{msg.text}</p>
                   </div>
                 );
               }
@@ -168,17 +166,17 @@ export function ChatDrawer({
                   }`}
                 >
                   <div
-                    className={`max-w-[85%] rounded-2xl border px-3.5 py-2.5 ${
+                    className={`max-w-[85%] rounded-2xl border px-3.5 py-2.5 shadow-xs ${
                       isMine
-                        ? "rounded-tr-sm border-[#C9A24B]/40 bg-[#C9A24B]/15 text-[#F4EFE6]"
-                        : "rounded-tl-sm border-slate-700/80 bg-[#17202A] text-[#F4EFE6]"
+                        ? "rounded-tr-sm border-[var(--theme-primary-border)] bg-[var(--theme-primary-soft)] text-[var(--theme-ink)]"
+                        : "rounded-tl-sm border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-ink)]"
                     }`}
                   >
                     <div className="mb-0.5 flex items-center justify-between gap-3 text-[10px]">
-                      <span className="font-extrabold text-[#E6C775]">
+                      <span className="font-extrabold text-[var(--theme-primary-ink)]">
                         {isMine ? "أنت" : msg.senderName}
                       </span>
-                      <span className="text-[#F4EFE6]/45">
+                      <span className="text-[var(--theme-ink-muted)]">
                         {formatTime(msg.createdAt)}
                       </span>
                     </div>
@@ -192,9 +190,9 @@ export function ChatDrawer({
         </div>
 
         {/* Input / Strict Lock Footer */}
-        <div className="border-t border-slate-800 bg-[#131A22] p-3">
+        <div className="border-t border-[var(--theme-border)] bg-[var(--theme-surface)] p-3">
           {!chatAllowed ? (
-            <div className="flex items-center gap-2.5 rounded-xl border border-[#B91C1C]/45 bg-[#8B1E24]/20 px-3.5 py-3 text-xs font-bold text-[#FCA5A5]">
+            <div className="flex items-center gap-2.5 rounded-xl border border-[var(--theme-primary-border)] bg-[var(--theme-primary-soft)] px-3.5 py-3 text-xs font-extrabold text-[var(--theme-primary-ink)]">
               <Lock className="h-4 w-4 shrink-0" />
               <span>
                 {lockReasonAr ?? "المايك والشات مغلقان خارج وقت الحوار"}
@@ -203,7 +201,7 @@ export function ChatDrawer({
           ) : (
             <form onSubmit={handleSubmit} className="space-y-1.5">
               {sendError && (
-                <p className="text-xs font-semibold text-rose-400">
+                <p className="text-xs font-semibold text-rose-700">
                   {sendError}
                 </p>
               )}
@@ -214,12 +212,12 @@ export function ChatDrawer({
                   onChange={(e) => setDraft(e.target.value)}
                   maxLength={400}
                   placeholder="اكتب رسالتك هنا..."
-                  className="flex-1 rounded-xl border border-slate-700 bg-[#0E1318] px-3.5 py-2.5 text-sm text-[#F4EFE6] placeholder:text-[#F4EFE6]/40 focus:border-[#C9A24B] focus:outline-none"
+                  className="flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] px-3.5 py-2.5 text-sm text-[var(--theme-ink)] placeholder:text-[var(--theme-ink-muted)]/70 focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface)] focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={sending || !draft.trim()}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#C9A24B] text-[#0E1318] transition hover:bg-[#E6C775] disabled:cursor-not-allowed disabled:opacity-45"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] transition hover:bg-[var(--theme-primary-hover)] disabled:cursor-not-allowed disabled:opacity-45"
                   aria-label="إرسال"
                 >
                   <Send className="h-4 w-4" />

@@ -30,16 +30,16 @@ export function SecretRoleCard({ assignment, isAlive }: SecretRoleCardProps) {
 
   return (
     <div
-      className={`overflow-hidden rounded-2xl border transition-all duration-300 ${
+      className={`overflow-hidden rounded-2xl border bg-[var(--theme-surface)] transition-all duration-300 ${
         revealed
-          ? `${def.borderAccentClass} ${def.glowClass} bg-gradient-to-br from-[#1A2430] via-[#131A22] to-[#11161D]`
-          : "border-[#C9A24B]/35 bg-gradient-to-br from-[#18212C] to-[#11171E]"
+          ? `${def.borderAccentClass} ${def.glowClass}`
+          : "border-[var(--theme-border-strong)] shadow-sm"
       }`}
     >
       <button
         type="button"
         onClick={() => setRevealed((prev) => !prev)}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-right transition hover:bg-white/[0.02]"
+        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-right transition hover:bg-[var(--theme-bg-subtle)]/50"
         aria-expanded={revealed}
       >
         <div className="flex items-center gap-3">
@@ -47,7 +47,7 @@ export function SecretRoleCard({ assignment, isAlive }: SecretRoleCardProps) {
             className={`flex h-10 w-10 items-center justify-center rounded-xl border ${
               revealed
                 ? def.badgeColorClass
-                : "border-[#C9A24B]/40 bg-[#C9A24B]/15 text-[#E6C775]"
+                : "border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] text-[var(--theme-accent-ink)]"
             }`}
           >
             {revealed ? (
@@ -57,8 +57,8 @@ export function SecretRoleCard({ assignment, isAlive }: SecretRoleCardProps) {
             )}
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-extrabold text-[#F4EFE6]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-black text-[var(--theme-ink)]">
                 {revealed ? def.nameAr : "بطاقة دورك السري"}
               </span>
               {revealed && (
@@ -69,12 +69,12 @@ export function SecretRoleCard({ assignment, isAlive }: SecretRoleCardProps) {
                 </span>
               )}
               {!isAlive && (
-                <span className="rounded-full border border-rose-500/40 bg-rose-950/60 px-2 py-0.5 text-[10px] font-bold text-rose-300">
+                <span className="rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">
                   مُقصى
                 </span>
               )}
             </div>
-            <p className="text-xs text-[#F4EFE6]/60">
+            <p className="text-xs text-[var(--theme-ink-muted)]">
               {revealed
                 ? "اضغط لإخفاء بطاقتك فوراً"
                 : "اضغط للكشف عن دورك السري — تأكد أن لا أحد ينظر لشاشتك"}
@@ -82,7 +82,7 @@ export function SecretRoleCard({ assignment, isAlive }: SecretRoleCardProps) {
           </div>
         </div>
 
-        <span className="flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#0E1318]/80 px-3 py-1.5 text-xs font-bold text-[#E6C775]">
+        <span className="flex items-center gap-1.5 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] px-3 py-1.5 text-xs font-extrabold text-[var(--theme-ink)]">
           {revealed ? (
             <>
               <EyeOff className="h-3.5 w-3.5" />
@@ -90,7 +90,7 @@ export function SecretRoleCard({ assignment, isAlive }: SecretRoleCardProps) {
             </>
           ) : (
             <>
-              <Eye className="h-3.5 w-3.5" />
+              <Eye className="h-3.5 w-3.5 text-[var(--theme-primary)]" />
               كشف
             </>
           )}
@@ -98,24 +98,24 @@ export function SecretRoleCard({ assignment, isAlive }: SecretRoleCardProps) {
       </button>
 
       {revealed && (
-        <div className="space-y-3 border-t border-white/10 px-4 py-4">
+        <div className="space-y-3 border-t border-[var(--theme-border)] bg-[var(--theme-surface-elevated)] px-4 py-4">
           {/* Always display short, clear description of what the role does */}
-          <div className="rounded-xl border border-white/10 bg-[#0E1318]/75 p-3">
+          <div className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] p-3">
             <div className="mb-1 flex items-center justify-between">
-              <span className="text-xs font-bold text-[#E6C775]">
+              <span className="text-xs font-extrabold text-[var(--theme-accent-ink)]">
                 دورك وقدرتك في الجولة:
               </span>
-              <span className="text-[11px] text-[#F4EFE6]/55">
+              <span className="text-[11px] font-semibold text-[var(--theme-ink-muted)]">
                 {def.subtitleAr}
               </span>
             </div>
-            <p className="text-sm leading-6 text-[#F4EFE6]">
+            <p className="text-sm font-semibold leading-6 text-[var(--theme-ink)]">
               {def.shortAbilityAr}
             </p>
           </div>
 
           {assignment.promotedFromRightHand && assignment.role === "pablo" && (
-            <div className="flex items-center gap-2 rounded-xl border border-[#C9A24B]/50 bg-[#C9A24B]/15 px-3 py-2 text-xs font-bold text-[#F3D993]">
+            <div className="flex items-center gap-2 rounded-xl border border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)] px-3 py-2 text-xs font-extrabold text-[var(--theme-accent-ink)]">
               <Sparkles className="h-4 w-4 shrink-0" />
               <span>
                 تمت ترقيتك من الذراع اليمين إلى «بابلو» بعد إقصاء القادة وورثت
@@ -126,13 +126,13 @@ export function SecretRoleCard({ assignment, isAlive }: SecretRoleCardProps) {
 
           {/* Gang Teammates */}
           {isGangRole(assignment.role) && (
-            <div className="rounded-xl border border-[#B91C1C]/40 bg-[#8B1E24]/15 p-3">
-              <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#FCA5A5]">
+            <div className="rounded-xl border border-[var(--theme-primary-border)] bg-[var(--theme-primary-soft)] p-3">
+              <div className="mb-1.5 flex items-center gap-1.5 text-xs font-extrabold text-[var(--theme-primary-ink)]">
                 <ShieldAlert className="h-3.5 w-3.5" />
                 أعضاء عصابة بابلو معك:
               </div>
               {gangTeammates.length === 0 ? (
-                <p className="text-xs text-[#F4EFE6]/70">
+                <p className="text-xs text-[var(--theme-ink-muted)]">
                   أنت العضو الوحيد المتبقي في العصابة حالياً.
                 </p>
               ) : (
@@ -140,10 +140,10 @@ export function SecretRoleCard({ assignment, isAlive }: SecretRoleCardProps) {
                   {gangTeammates.map((mate) => (
                     <span
                       key={mate.id}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#B91C1C]/40 bg-[#131A22] px-2.5 py-1 text-xs font-bold text-[#F4EFE6]"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--theme-primary-border)] bg-[var(--theme-surface)] px-2.5 py-1 text-xs font-bold text-[var(--theme-ink)]"
                     >
                       <span>{mate.name}</span>
-                      <span className="text-[10px] text-[#E6C775]">
+                      <span className="text-[10px] font-extrabold text-[var(--theme-primary-ink)]">
                         ({ROLE_DEFINITIONS[mate.role].nameAr})
                       </span>
                     </span>
@@ -155,8 +155,8 @@ export function SecretRoleCard({ assignment, isAlive }: SecretRoleCardProps) {
 
           {/* Detective Past Investigations */}
           {investigationHistory.length > 0 && (
-            <div className="rounded-xl border border-sky-500/35 bg-sky-950/30 p-3">
-              <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-sky-300">
+            <div className="rounded-xl border border-sky-300 bg-sky-50 p-3">
+              <div className="mb-1.5 flex items-center gap-1.5 text-xs font-extrabold text-sky-800">
                 <Search className="h-3.5 w-3.5" />
                 سجل تحقيقاتك السرية:
               </div>
@@ -164,16 +164,16 @@ export function SecretRoleCard({ assignment, isAlive }: SecretRoleCardProps) {
                 {investigationHistory.map((item) => (
                   <div
                     key={`${item.round}_${item.targetId}`}
-                    className="flex items-center justify-between rounded-lg bg-[#0E1318]/80 px-2.5 py-1.5 text-xs"
+                    className="flex items-center justify-between rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-xs"
                   >
-                    <span className="text-[#F4EFE6]/85">
+                    <span className="text-[var(--theme-ink)]">
                       الليلة {item.round}: <strong>{item.targetName}</strong>
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
                         item.result === "gang"
-                          ? "bg-[#8B1E24]/60 text-[#FCA5A5]"
-                          : "bg-emerald-950/80 text-emerald-300"
+                          ? "bg-rose-100 text-rose-800"
+                          : "bg-emerald-100 text-emerald-800"
                       }`}
                     >
                       {item.result === "gang" ? "عصابة بابلو" : "بريء"}
@@ -185,7 +185,7 @@ export function SecretRoleCard({ assignment, isAlive }: SecretRoleCardProps) {
           )}
 
           {assignment.role === "doctor" && assignment.doctorSelfHealUsed && (
-            <div className="flex items-center gap-2 rounded-xl border border-amber-500/35 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
+            <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
               <span>لقد استخدمتِ ميزة حماية نفسك سابقاً في هذه المباراة.</span>
             </div>

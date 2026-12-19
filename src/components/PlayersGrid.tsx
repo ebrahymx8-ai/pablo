@@ -51,16 +51,16 @@ function PlayerVoiceCard({
 
   return (
     <div
-      className={`relative flex flex-col items-center justify-between overflow-hidden rounded-2xl border bg-gradient-to-br from-[#19232F] to-[#11171F] p-2.5 transition-all duration-200 ${
+      className={`relative flex flex-col items-center justify-between overflow-hidden rounded-2xl border bg-[var(--theme-surface-elevated)] p-2.5 transition-all duration-200 ${
         isCompact ? "h-28 w-28 shrink-0 sm:h-30 sm:w-30" : "min-h-28 w-full"
       } ${
         activeSpeaking
-          ? "speaking-ring border-[#C9A24B]"
+          ? "speaking-ring border-[var(--theme-accent)]"
           : !player.isAlive
-            ? "border-slate-800 opacity-60 grayscale"
+            ? "border-[var(--theme-border)] opacity-55 grayscale"
             : isSilenced
-              ? "border-amber-500/70"
-              : "border-slate-700/70"
+              ? "border-amber-400 bg-amber-50/70"
+              : "border-[var(--theme-border)]"
       }`}
     >
       {/* Hidden audio element for remote WebRTC voice stream */}
@@ -71,25 +71,25 @@ function PlayerVoiceCard({
         <div className="flex flex-wrap gap-1">
           {player.isHost && (
             <span
-              className="flex h-5 w-5 items-center justify-center rounded-md bg-[#C9A24B]/90 text-[#0E1318] shadow"
+              className="flex h-5 w-5 items-center justify-center rounded-md bg-[var(--theme-accent)] text-[var(--theme-on-accent)] shadow-xs"
               title="مضيف الغرفة"
             >
               <Crown className="h-3 w-3" />
             </span>
           )}
           {!player.isAlive ? (
-            <span className="inline-flex items-center gap-0.5 rounded-md bg-[#8B1E24]/90 px-1.5 py-0.5 text-[10px] font-bold text-[#F4EFE6]">
+            <span className="inline-flex items-center gap-0.5 rounded-md border border-rose-300 bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
               <Skull className="h-2.5 w-2.5" />
               مُقصى
             </span>
           ) : isSilenced ? (
-            <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-600/95 px-1.5 py-0.5 text-[10px] font-bold text-[#0E1318]">
+            <span className="inline-flex items-center gap-0.5 rounded-md border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
               <MicOff className="h-2.5 w-2.5" />
               مُسكَت
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-950/75 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
               حي
             </span>
           )}
@@ -97,7 +97,7 @@ function PlayerVoiceCard({
 
         {activeSpeaking && (
           <span
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-500/90 text-[#0E1318]"
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--theme-day)] text-white"
             title="يتحدث الآن"
           >
             <Volume2 className="h-3 w-3" />
@@ -107,10 +107,10 @@ function PlayerVoiceCard({
 
       {/* Avatar */}
       <div
-        className={`flex h-11 w-11 items-center justify-center rounded-full border-2 text-sm font-black text-[#F4EFE6] shadow-inner transition-transform ${
+        className={`flex h-11 w-11 items-center justify-center rounded-full border-2 text-sm font-black text-white shadow-sm transition-transform ${
           activeSpeaking
-            ? "scale-105 border-[#E6C775]"
-            : "border-[#F4EFE6]/20"
+            ? "scale-105 border-[var(--theme-accent)]"
+            : "border-white/80"
         }`}
         style={{ backgroundColor: player.avatarColor }}
       >
@@ -119,7 +119,7 @@ function PlayerVoiceCard({
 
       {/* Nameplate */}
       <div className="flex w-full items-center justify-center gap-1">
-        <span className="truncate text-[11px] font-bold text-[#F4EFE6]">
+        <span className="truncate text-[11px] font-extrabold text-[var(--theme-ink)]">
           {player.name}
           {isLocal ? " (أنت)" : ""}
         </span>
@@ -147,11 +147,11 @@ export function PlayersGrid({
   const [collapsed, setCollapsed] = useState(false);
 
   return (
-    <section className="rounded-2xl border border-slate-700/60 bg-[#131A22]/90 p-3">
+    <section className="pablo-card rounded-2xl p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Headphones className="h-3.5 w-3.5 text-[#E6C775]" />
-          <h3 className="text-xs font-extrabold text-[#F4EFE6]/90">
+          <Headphones className="h-3.5 w-3.5 text-[var(--theme-primary)]" />
+          <h3 className="text-xs font-extrabold text-[var(--theme-ink)]">
             الغرفة الصوتية ({players.length})
           </h3>
         </div>
@@ -162,7 +162,7 @@ export function PlayersGrid({
               onClick={() =>
                 setViewMode((m) => (m === "strip" ? "grid" : "strip"))
               }
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#0E1318] px-2 py-1 text-[11px] font-bold text-[#F4EFE6]/80 transition hover:border-[#C9A24B]/50 hover:text-[#E6C775]"
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] px-2 py-1 text-[11px] font-bold text-[var(--theme-ink)] transition hover:border-[var(--theme-primary)] hover:text-[var(--theme-primary-ink)]"
             >
               {viewMode === "strip" ? (
                 <>
@@ -180,7 +180,7 @@ export function PlayersGrid({
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#0E1318] px-2 py-1 text-[11px] font-bold text-[#F4EFE6]/80 transition hover:border-[#C9A24B]/50"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-subtle)] px-2 py-1 text-[11px] font-bold text-[var(--theme-ink)] transition hover:border-[var(--theme-primary)]"
           >
             {collapsed ? (
               <>

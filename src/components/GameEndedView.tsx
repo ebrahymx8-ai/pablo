@@ -36,17 +36,17 @@ export function GameEndedView({
     <div className="space-y-4">
       {/* Winner Hero Card */}
       <div
-        className={`rounded-3xl border p-6 text-center shadow-2xl ${
+        className={`rounded-3xl border p-6 text-center shadow-md ${
           isGangWin
-            ? "border-[#B91C1C]/70 bg-gradient-to-b from-[#331015] via-[#1B1216] to-[#131A22]"
-            : "border-[#C9A24B]/70 bg-gradient-to-b from-[#2E2514] via-[#191E26] to-[#131A22]"
+            ? "border-[var(--theme-primary-border)] bg-[var(--theme-primary-soft)]"
+            : "border-[var(--theme-accent-border)] bg-[var(--theme-accent-soft)]"
         }`}
       >
         <div
-          className={`mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border ${
+          className={`mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border bg-[var(--theme-surface)] shadow-xs ${
             isGangWin
-              ? "border-[#B91C1C] bg-[#8B1E24]/40 text-[#FCA5A5]"
-              : "border-[#C9A24B] bg-[#C9A24B]/25 text-[#F3D993]"
+              ? "border-[var(--theme-primary-border)] text-[var(--theme-primary)]"
+              : "border-[var(--theme-accent-border)] text-[var(--theme-accent-ink)]"
           }`}
         >
           {isGangWin ? (
@@ -58,12 +58,14 @@ export function GameEndedView({
 
         <h2
           className={`text-2xl font-black sm:text-3xl ${
-            isGangWin ? "text-[#FECACA]" : "text-[#F3D993]"
+            isGangWin
+              ? "text-[var(--theme-primary-ink)]"
+              : "text-[var(--theme-accent-ink)]"
           }`}
         >
           {isGangWin ? "انتصرت عصابة بابلو!" : "انتصر أهل المدينة!"}
         </h2>
-        <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[#F4EFE6]/85">
+        <p className="mx-auto mt-2 max-w-lg text-sm font-semibold leading-6 text-[var(--theme-ink)]">
           {room.winReason}
         </p>
 
@@ -73,7 +75,7 @@ export function GameEndedView({
               type="button"
               disabled={resetting}
               onClick={handleReset}
-              className="inline-flex items-center gap-2 rounded-2xl bg-[#C9A24B] px-6 py-3 text-sm font-black text-[#0E1318] shadow-lg transition hover:bg-[#E6C775] disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-2xl bg-[var(--theme-primary)] px-6 py-3 text-sm font-black text-[var(--theme-on-primary)] shadow-md transition hover:bg-[var(--theme-primary-hover)] disabled:opacity-50"
             >
               <RotateCcw className="h-4 w-4" />
               {resetting ? "جاري العودة للوبي..." : "جولة جديدة (العودة للوبي)"}
@@ -84,8 +86,8 @@ export function GameEndedView({
 
       {/* Full Role Reveal Table */}
       <div className="pablo-card rounded-3xl p-5">
-        <h3 className="mb-3 flex items-center gap-2 text-base font-extrabold text-[#E6C775]">
-          <ShieldCheck className="h-5 w-5" />
+        <h3 className="mb-3 flex items-center gap-2 text-base font-extrabold text-[var(--theme-ink)]">
+          <ShieldCheck className="h-5 w-5 text-[var(--theme-primary)]" />
           كشف جميع الأدوار النهائية
         </h3>
         <div className="grid gap-2.5 sm:grid-cols-2">
@@ -95,7 +97,7 @@ export function GameEndedView({
             return (
               <div
                 key={p.id}
-                className={`flex items-center justify-between gap-3 rounded-2xl border bg-[#131A22] px-4 py-3 ${def.borderAccentClass}`}
+                className={`flex items-center justify-between gap-3 rounded-2xl border bg-[var(--theme-surface-elevated)] px-4 py-3 ${def.borderAccentClass}`}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
                   <div
@@ -105,14 +107,14 @@ export function GameEndedView({
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="truncate text-sm font-extrabold text-[#F4EFE6]">
+                      <span className="truncate text-sm font-extrabold text-[var(--theme-ink)]">
                         {p.name}
                       </span>
                       {!p.isAlive && (
-                        <Skull className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+                        <Skull className="h-3.5 w-3.5 shrink-0 text-rose-600" />
                       )}
                     </div>
-                    <span className="text-[11px] text-[#F4EFE6]/60">
+                    <span className="text-[11px] font-semibold text-[var(--theme-ink-muted)]">
                       {p.isAlive ? "نجا حتى النهاية" : "أُقصي أثناء المباراة"}
                     </span>
                   </div>
